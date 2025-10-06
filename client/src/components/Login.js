@@ -120,8 +120,6 @@ const Login = ({ onLogin }) => {
           <input
             type="password"
             value={credentials.password}
-            onChange={(e) => setCredentials({ ...credentials, password: e.target.value })}
-            required
             placeholder="Ingrese su contraseña"
           />
         </div>
@@ -130,64 +128,14 @@ const Login = ({ onLogin }) => {
           {loading ? 'Ingresando...' : 'Ingresar'}
         </button>
 
-        {/* Herramientas del sistema */}
-        <div style={{ marginTop: '1rem', borderTop: '1px solid #eee', paddingTop: '1rem' }}>
-          <button
-            type="button"
-            onClick={() => setShowSystemTools(!showSystemTools)}
-            className="btn btn-secondary"
-            style={{ fontSize: '0.8rem', padding: '0.3rem 0.6rem' }}
-          >
-            {showSystemTools ? '🔧 Ocultar Herramientas' : '🔧 Herramientas del Sistema'}
-          </button>
-          
-          {showSystemTools && (
-            <div style={{ marginTop: '0.5rem', padding: '0.5rem', backgroundColor: '#f8f9fa', borderRadius: '4px' }}>
-              <p style={{ fontSize: '0.8rem', margin: '0 0 0.5rem 0', fontWeight: 'bold' }}>
-                Herramientas de Administración:
-              </p>
-              
-              <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '0.5rem' }}>
-                <button
-                  type="button"
-                  onClick={handleVerifyUsers}
-                  disabled={creatingUsers}
-                  className="btn btn-info"
-                  style={{ fontSize: '0.7rem', padding: '0.2rem 0.4rem' }}
-                >
-                  {creatingUsers ? '⏳' : '🔍'} Verificar Usuarios
-                </button>
-                
-                <button
-                  type="button"
-                  onClick={handleCreateSystemUsers}
-                  disabled={creatingUsers}
-                  className="btn btn-success"
-                  style={{ fontSize: '0.7rem', padding: '0.2rem 0.4rem' }}
-                >
-                  {creatingUsers ? '⏳ Creando...' : '➕ Crear Usuarios'}
-                </button>
-              </div>
-              
-              <p style={{ fontSize: '0.7rem', color: '#666', margin: '0' }}>
-                Si los usuarios no funcionan, usa "Crear Usuarios" para crearlos en Firebase.
-              </p>
-            </div>
-          )}
-        </div>
-
         <div style={{ marginTop: '1rem', fontSize: '0.9rem', color: '#666' }}>
           <p><strong>Usuarios de prueba:</strong></p>
           <p>Operarios: laboratorio1, laboratorio2, laboratorio3, laboratorio4 / lab123</p>
           <p>Admin: admin / admin123</p>
           <p>Comercial: comercial / comercial123</p>
-          <p style={{ fontSize: '0.8rem', color: '#999', marginTop: '0.5rem' }}>
-            💡 Si las credenciales no funcionan, usa las herramientas del sistema arriba.
-          </p>
         </div>
       </form>
     </div>
   );
 };
-
 export default Login;

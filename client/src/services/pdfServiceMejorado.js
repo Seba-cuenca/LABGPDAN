@@ -154,8 +154,8 @@ export const generateGuiaPedidosDia = async (pedidos, fecha = new Date()) => {
     const cliente = pedido.clienteInfo?.empresa || pedido.cliente?.empresa || 'Cliente';
     const clienteTruncado = cliente.length > 17 ? cliente.substring(0, 14) + '...' : cliente;
     const numeroPedido = pedido.numeroPedido || `PED-${pedidoIndex + 1}`;
-    const fechaPedido = pedido.fechaPedido ? 
-      new Date(pedido.fechaPedido).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' }) : 
+    const fechaEntrega = pedido.fechaLlegadaDeseada ? 
+      new Date(pedido.fechaLlegadaDeseada).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' }) : 
       'N/A';
     
     // Construir lista de items
@@ -231,9 +231,9 @@ export const generateGuiaPedidosDia = async (pedidos, fecha = new Date()) => {
       pdf.text(item.cantidad.toString(), margin + 92, yPosition);
       pdf.text(item.tipoDosis, margin + 108, yPosition);
       
-      // Fecha solo en primera fila
+      // Fecha de entrega solo en primera fila
       if (itemIndex === 0) {
-        pdf.text(fechaPedido, margin + 155, yPosition);
+        pdf.text(fechaEntrega, margin + 155, yPosition);
       }
       
       yPosition += 5;

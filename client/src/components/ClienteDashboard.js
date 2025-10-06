@@ -6,6 +6,7 @@ import { offlineService } from '../services/offlineService';
 import notificationServicePush from '../services/notificationService';
 import ConnectivityStatus from './ConnectivityStatus';
 import SyncNotification from './SyncNotification';
+import ManualUsuario from './ManualUsuario';
 
 const ClienteDashboard = ({ user, onLogout }) => {
   const [pedidos, setPedidos] = useState([]);
@@ -1417,6 +1418,9 @@ const ClienteDashboard = ({ user, onLogout }) => {
           <p>&copy; 2025 Copyright by <strong>Autolink Solutions SRL</strong> - Todos los derechos reservados</p>
         </div>
       </footer>
+      
+      {/* Manual de usuario */}
+      <ManualUsuario rol="cliente" />
     </div>
     </>
   );
