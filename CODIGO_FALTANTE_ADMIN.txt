@@ -1,0 +1,126 @@
+================================================================================
+CÓDIGO FALTANTE PARA ADMIN - LaboratorioDashboard.js
+================================================================================
+
+UBICACIÓN: Línea 3123, DESPUÉS de:
+              )}
+            </div>
+          </div>
+        )}
+
+Y ANTES de:
+        {/* Tab de Análisis de Quejas */}
+
+================================================================================
+
+CÓDIGO A INSERTAR (copiar TODO desde aquí):
+
+              
+              {/* Lista de clientes eliminados */}
+              {mostrarEliminados && clientesEliminados.length === 0 && (
+                <p>No hay clientes eliminados.</p>
+              )}
+              
+              {mostrarEliminados && clientesEliminados.length > 0 && (
+                <div className="clientes-grid">
+                  {clientesEliminados.map(cliente => (
+                    <div key={cliente.id} className="cliente-card-admin" style={{ backgroundColor: '#fff3cd', borderLeft: '4px solid #ffc107' }}>
+                      <div className="cliente-card-header">
+                        <div className="cliente-info">
+                          <h5>{cliente.nombreFantasia || cliente.razonSocial}</h5>
+                          <span className="cliente-cuit">CUIT: {cliente.cuit}</span>
+                        </div>
+                        <div className="cliente-status">
+                          <span className="status-badge inactivo">🗑️ Eliminado</span>
+                        </div>
+                      </div>
+
+                      <div className="cliente-detalles">
+                        <div className="detalle-item">
+                          <strong>Razón Social:</strong> {cliente.razonSocial}
+                        </div>
+                        <div className="detalle-item">
+                          <strong>Email:</strong> {cliente.email}
+                        </div>
+                        <div className="detalle-item">
+                          <strong>Usuario:</strong> {cliente.username}
+                        </div>
+                        {cliente.fechaEliminacion && (
+                          <div className="detalle-item">
+                            <strong>🗑️ Eliminado:</strong> {new Date(cliente.fechaEliminacion.seconds * 1000).toLocaleDateString('es-AR')}
+                          </div>
+                        )}
+                        {cliente.motivoEliminacion && (
+                          <div className="detalle-item" style={{ color: '#856404' }}>
+                            <strong>Motivo:</strong> {cliente.motivoEliminacion}
+                          </div>
+                        )}
+                        {cliente.eliminadoPor && (
+                          <div className="detalle-item" style={{ color: '#856404' }}>
+                            <strong>Eliminado por:</strong> {cliente.eliminadoPor}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="cliente-acciones">
+                        <button
+                          className="btn btn-sm btn-danger"
+                          onClick={() => eliminarClientePermanentemente(cliente)}
+                          disabled={loading}
+                        >
+                          💀 Eliminar Permanentemente
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+================================================================================
+
+INSTRUCCIONES:
+1. Abre LaboratorioDashboard.js en VS Code
+2. Ve a la línea 3123 (Ctrl+G)
+3. Busca estas líneas:
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Tab de Análisis de Quejas */}
+
+4. Entre esas dos secciones (después del primer }) y antes del comentario), PEGA el código de arriba
+5. Guarda el archivo
+6. Haz commit: git add -A && git commit -m "feat(admin): agregar UI lista clientes eliminados" && git push
+
+================================================================================
+
+RESUMEN DE FUNCIONALIDAD COMPLETA:
+
+✅ Estados agregados: clientesEliminados, mostrarEliminados
+✅ Función: eliminarClientePermanentemente()
+✅ fetchClientes actualizado: separa activos y eliminados
+✅ Botón toggle: "🗑️ Ver Eliminados (X)"
+❌ FALTA: Lista visual de clientes eliminados (código arriba)
+
+Una vez agregues el código, el admin podrá:
+- Ver clientes eliminados
+- Ver motivo y fecha de eliminación
+- Eliminar permanentemente del sistema con confirmación
+
+================================================================================
+
+PARA ARREGLAR USUARIO PORKAL:
+
+Ejecuta fix-porkal-user.js en Firebase Console:
+1. Ve a Firebase Console → Firestore → Reglas
+2. Abre una consola de JavaScript
+3. Copia y pega el contenido de fix-porkal-user.js
+4. Ejecuta fixPorkalUser()
+
+O actualiza manualmente el usuario "porkal" en Firestore agregando:
+- diasPedido: ['martes', 'miercoles', 'jueves', 'viernes', 'sabado', 'domingo']
+- diasLlegada: ['martes', 'miercoles', 'jueves', 'viernes', 'sabado', 'domingo']
+- configPedido: { (ver estructura en fix-porkal-user.js) }
+
+================================================================================
