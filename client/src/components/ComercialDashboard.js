@@ -8,6 +8,7 @@ const ComercialDashboard = ({ user, onLogout }) => {
   const [pedidos, setPedidos] = useState([]);
   const [showClienteForm, setShowClienteForm] = useState(false);
   const [clienteEditando, setClienteEditando] = useState(null);
+  const [showEditModal, setShowEditModal] = useState(false);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
   const [activeTab, setActiveTab] = useState('clientes');
@@ -244,8 +245,25 @@ const ComercialDashboard = ({ user, onLogout }) => {
     
     // Clima deshabilitado (datos simulados confusos)
     // if (cliente.ciudad && cliente.provincia) {
-    //   await obtenerClima(cliente.ciudad, cliente.provincia);
+    //   await obtenerClima(cliente.ciudad, provincia);
     // }
+  };
+
+  const guardarEdicionCliente = async () => {
+    if (!clienteEditando) return;
+    setLoading(true);
+    try {
+      await userService.updateUser(clienteEditando.id, clienteEditando);
+      setMessage('✅ Cliente actualizado exitosamente');
+      setShowEditModal(false);
+      setClienteEditando(null);
+      await fetchClientes();
+    } catch (error) {
+      console.error('Error al editar cliente:', error);
+      setMessage('Error al editar cliente: ' + error.message);
+    } finally {
+      setLoading(false);
+    }
   };
 
   const getEstadisticasCliente = (clienteId) => {
@@ -453,6 +471,12 @@ const ComercialDashboard = ({ user, onLogout }) => {
                         👁️ Ver Detalle
                       </button>
                       <button
+                        className="btn btn-sm btn-secondary"
+                        onClick={() => { setClienteEditando(cliente); setShowEditModal(true); }}
+                      >
+                        ✏️ Editar
+                      </button>
+                      <button
                         className="btn btn-sm btn-warning"
                         onClick={() => bloquearCliente(cliente)}
                       >
@@ -463,6 +487,12 @@ const ComercialDashboard = ({ user, onLogout }) => {
                         onClick={() => eliminarCliente(cliente)}
                       >
                         🗑️ Eliminar (con motivo)
+                      </button>
+                      <button
+                        className="btn btn-sm btn-primary"
+                        onClick={() => { setClienteEditando(cliente); setShowAsignarModal(true); }}
+                      >
+                        👥 Asignar Vendedor
                       </button>
                     </div>
                   </div>
@@ -1057,6 +1087,153 @@ const ComercialDashboard = ({ user, onLogout }) => {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal de Edición de Cliente */}
+      {showEditModal && clienteEditando && (
+        <div className="modal-overlay">
+          <div className="modal-content cliente-edit-modal">
+            <div className="modal-header">
+              <h4>✏️ Editar Cliente: {clienteEditando.nombreFantasia || clienteEditando.razonSocial}</h4>
+              <button 
+                className="modal-close"
+                onClick={() => { setShowEditModal(false); setClienteEditando(null); }}
+              >
+                ×
+              </button>
+            </div>
+            
+            <div className="modal-body" style={{ maxHeight: '60vh', overflowY: 'auto', padding: '1rem' }}>
+              {/* Configuración de Pedidos */}
+              <div className="form-section">
+                <h5>📅 Configuración de Pedidos</h5>
+                
+                <div className="form-group">
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={clienteEditando.configPedido?.autoRepetir || false}
+                      onChange={(e) => setClienteEditando({
+                        ...clienteEditando,
+                        configPedido: {
+                          ...(clienteEditando.configPedido || {}),
+                          autoRepetir: e.target.checked
+                        }
+                      })}
+                    />
+                    {' '}Auto-repetición de pedidos habilitada
+                  </label>
+                </div>
+
+                <div className="form-group">
+                  <label>Anticipación mínima (horas):</label>
+                  <input
+                    type="number"
+                    value={clienteEditando.configPedido?.anticipacionHoras || 24}
+                    onChange={(e) => setClienteEditando({
+                      ...clienteEditando,
+                      configPedido: {
+                        ...(clienteEditando.configPedido || {}),
+                        anticipacionHoras: parseInt(e.target.value) || 24
+                      }
+                    })}
+                    min="12"
+                    step="1"
+                  />
+                  <small>Horas mínimas de anticipación para crear pedidos</small>
+                </div>
+
+                <div className="form-group">
+                  <label>Días permitidos para llegada de pedidos:</label>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
+                    {['lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado', 'domingo'].map(dia => (
+                      <label key={dia} style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+                        <input
+                          type="checkbox"
+                          checked={(clienteEditando.configPedido?.diasLlegadaActivos || []).includes(dia)}
+                          onChange={(e) => {
+                            const activos = clienteEditando.configPedido?.diasLlegadaActivos || [];
+                            const nuevosActivos = e.target.checked
+                              ? [...activos, dia]
+                              : activos.filter(d => d !== dia);
+                            setClienteEditando({
+                              ...clienteEditando,
+                              configPedido: {
+                                ...(clienteEditando.configPedido || {}),
+                                diasLlegadaActivos: nuevosActivos
+                              }
+                            });
+                          }}
+                        />
+                        {dia.charAt(0).toUpperCase() + dia.slice(1)}
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {/* Información Básica */}
+              <div className="form-section">
+                <h5>🏢 Información Básica</h5>
+                
+                <div className="form-group">
+                  <label>Razón Social:</label>
+                  <input
+                    type="text"
+                    value={clienteEditando.razonSocial || ''}
+                    onChange={(e) => setClienteEditando({...clienteEditando, razonSocial: e.target.value})}
+                  />
+                </div>
+
+                <div className="form-group">
+                  <label>Email:</label>
+                  <input
+                    type="email"
+                    value={clienteEditando.email || ''}
+                    onChange={(e) => setClienteEditando({...clienteEditando, email: e.target.value})}
+                  />
+                </div>
+
+                <div className="form-group">
+                  <label>Teléfono:</label>
+                  <input
+                    type="tel"
+                    value={clienteEditando.telefono || ''}
+                    onChange={(e) => setClienteEditando({...clienteEditando, telefono: e.target.value})}
+                  />
+                </div>
+              </div>
+
+              {/* Credenciales */}
+              {clienteEditando.credencialesGeneradas && (
+                <div className="form-section" style={{ backgroundColor: '#f0f8ff', padding: '1rem', borderRadius: '4px' }}>
+                  <h5>🔐 Credenciales de Acceso</h5>
+                  <p><strong>Usuario:</strong> {clienteEditando.credencialesGeneradas.usuario || clienteEditando.username}</p>
+                  <p><strong>Contraseña:</strong> {clienteEditando.credencialesGeneradas.password || 'GPDAN2025'}</p>
+                  <small style={{ color: '#666' }}>Estas credenciales permiten al cliente acceder al sistema</small>
+                </div>
+              )}
+            </div>
+
+            <div className="modal-footer">
+              <button
+                type="button"
+                className="btn btn-success"
+                onClick={guardarEdicionCliente}
+                disabled={loading}
+              >
+                {loading ? 'Guardando...' : '✅ Guardar Cambios'}
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => { setShowEditModal(false); setClienteEditando(null); }}
+              >
+                ❌ Cancelar
+              </button>
+            </div>
           </div>
         </div>
       )}
