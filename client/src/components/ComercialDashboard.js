@@ -242,10 +242,10 @@ const ComercialDashboard = ({ user, onLogout }) => {
   const verDetalleCliente = async (cliente) => {
     setClienteSeleccionado(cliente);
     
-    // Obtener clima del cliente
-    if (cliente.ciudad && cliente.provincia) {
-      await obtenerClima(cliente.ciudad, cliente.provincia);
-    }
+    // Clima deshabilitado (datos simulados confusos)
+    // if (cliente.ciudad && cliente.provincia) {
+    //   await obtenerClima(cliente.ciudad, cliente.provincia);
+    // }
   };
 
   const getEstadisticasCliente = (clienteId) => {
