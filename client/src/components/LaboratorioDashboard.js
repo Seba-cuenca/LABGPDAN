@@ -2,7 +2,8 @@ import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { pedidoService, notificationService, userService, animalService } from '../services/firebaseService';
 // Solo Firebase en producción
-import { generatePedidoPDF, generateReportesPDF, generateAnimalFichaPDF, generateGuiaPedidosDia } from '../services/pdfService';
+import { generatePedidoPDF, generateReportesPDF, generateAnimalFichaPDF } from '../services/pdfService';
+import { generateGuiaPedidosDia } from '../services/pdfServiceMejorado';
 import { offlineService } from '../services/offlineService';
 import { emailService } from '../services/emailService';
 import ConnectivityStatus from './ConnectivityStatus';
