@@ -28,6 +28,8 @@ const LaboratorioDashboard = ({ user, onLogout }) => {
   const [tipoGrafico, setTipoGrafico] = useState('cantidad-por-cliente');
   const [periodoGrafico, setPeriodoGrafico] = useState('mes');
   const [clientes, setClientes] = useState([]);
+  const [clientesEliminados, setClientesEliminados] = useState([]);
+  const [mostrarEliminados, setMostrarEliminados] = useState(false);
   const [showClienteForm, setShowClienteForm] = useState(false);
   const [clienteEditando, setClienteEditando] = useState(null);
   const [nuevoCliente, setNuevoCliente] = useState({
@@ -528,7 +530,6 @@ const LaboratorioDashboard = ({ user, onLogout }) => {
       fechaFin: '',
       cliente: '',
       raza: '',
-      estado: ''
     });
     setTimeout(() => fetchAnalisis(), 100);
   };
@@ -538,9 +539,40 @@ const LaboratorioDashboard = ({ user, onLogout }) => {
       // Obtener clientes desde Firebase
       const usersData = await userService.getUsers();
       const clientesData = usersData.filter(u => u.role === 'cliente');
-      setClientes(clientesData);
+      
+      // Separar activos y eliminados
+      const activos = clientesData.filter(c => !c.eliminado);
+      const eliminados = clientesData.filter(c => c.eliminado);
+      
+      setClientes(activos);
+      setClientesEliminados(eliminados);
     } catch (error) {
       console.error('Error al cargar clientes:', error);
+    }
+  };
+
+  const eliminarClientePermanentemente = async (cliente) => {
+    if (!window.confirm(`⚠️ ¿Eliminar PERMANENTEMENTE a "${cliente.razonSocial}"?\n\nEsta acción NO se puede deshacer.\nSe borrarán todos sus datos del sistema.`)) {
+      return;
+    }
+    
+    const motivo = prompt('Ingrese el motivo de la eliminación permanente:');
+    if (!motivo) {
+      setMessage('❌ Debe especificar un motivo');
+      return;
+    }
+
+    setLoading(true);
+    try {
+      await userService.deleteUserPermanently(cliente.id);
+      setMessage(`✅ Cliente "${cliente.razonSocial}" eliminado permanentemente del sistema`);
+      fetchClientes();
+    } catch (error) {
+      console.error('Error al eliminar permanentemente:', error);
+      setMessage(`❌ Error: ${error.message}`);
+    } finally {
+      setLoading(false);
+      setTimeout(() => setMessage(''), 3000);
     }
   };
 
@@ -2834,12 +2866,20 @@ Email: ${remitente}`;
           <div className="clientes-section">
             <div className="clientes-header">
               <h3>Gestión de Clientes</h3>
-              <button
-                className="btn btn-primary"
-                onClick={() => setShowClienteForm(!showClienteForm)}
-              >
-                {showClienteForm ? 'Cancelar' : 'Nuevo Cliente'}
-              </button>
+              <div style={{ display: 'flex', gap: '10px' }}>
+                <button
+                  className="btn btn-primary"
+                  onClick={() => setShowClienteForm(!showClienteForm)}
+                >
+                  {showClienteForm ? 'Cancelar' : 'Nuevo Cliente'}
+                </button>
+                <button
+                  className={`btn ${mostrarEliminados ? 'btn-secondary' : 'btn-warning'}`}
+                  onClick={() => setMostrarEliminados(!mostrarEliminados)}
+                >
+                  {mostrarEliminados ? 'Ver Activos' : `Ver Eliminados (${clientesEliminados.length})`}
+                </button>
+              </div>
             </div>
 
             {showClienteForm && (
@@ -3002,10 +3042,14 @@ Email: ${remitente}`;
             )}
 
             <div className="clientes-lista">
-              <h4>Clientes Registrados ({clientes.length})</h4>
-              {clientes.length === 0 ? (
+              <h4>{mostrarEliminados ? `Clientes Eliminados (${clientesEliminados.length})` : `Clientes Registrados (${clientes.length})`}</h4>
+              
+              {/* Lista de clientes activos */}
+              {!mostrarEliminados && clientes.length === 0 && (
                 <p>No hay clientes registrados.</p>
-              ) : (
+              )}
+              
+              {!mostrarEliminados && clientes.length > 0 && (
                 <div className="clientes-grid">
                   {clientes.map(cliente => (
                     <div key={cliente._id} className="cliente-card-admin">
