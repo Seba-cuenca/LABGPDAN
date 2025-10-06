@@ -523,12 +523,6 @@ const ComercialDashboard = ({ user, onLogout }) => {
                       >
                         🗑️ Eliminar (con motivo)
                       </button>
-                      <button
-                        className="btn btn-sm btn-primary"
-                        onClick={() => { setClienteEditando(cliente); setShowAsignarModal(true); }}
-                      >
-                        👥 Asignar Vendedor
-                      </button>
                     </div>
                   </div>
                 );
