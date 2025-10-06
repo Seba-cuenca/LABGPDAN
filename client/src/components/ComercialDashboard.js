@@ -519,9 +519,16 @@ const ComercialDashboard = ({ user, onLogout }) => {
                       </button>
                       <button
                         className="btn btn-sm btn-danger"
-                        onClick={() => eliminarCliente(cliente)}
+                        onClick={() => {
+                          const motivo = prompt('Ingrese el motivo de la eliminación:')
+                          if (motivo && motivo.trim()) {
+                            eliminarCliente(cliente, motivo);
+                          } else if (motivo !== null) {
+                            setMessage('❌ Debe especificar un motivo de eliminación');
+                          }
+                        }}
                       >
-                        🗑️ Eliminar (con motivo)
+                        🗑️ Eliminar
                       </button>
                     </div>
                   </div>
