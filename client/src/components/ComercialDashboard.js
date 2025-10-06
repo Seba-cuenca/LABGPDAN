@@ -55,7 +55,9 @@ const ComercialDashboard = ({ user, onLogout }) => {
   const fetchClientes = async () => {
     try {
       const clientesData = await userService.getUsers();
-      const clientesFiltrados = clientesData.filter(u => u.role === 'cliente');
+      const clientesFiltrados = clientesData.filter(u => 
+        u.role === 'cliente' && u.activo !== false && u.eliminado !== true
+      );
       setClientes(clientesFiltrados);
     } catch (error) {
       console.error('Error al cargar clientes:', error);
@@ -226,7 +228,9 @@ const ComercialDashboard = ({ user, onLogout }) => {
         fechaCreacion: new Date(),
         creadoPor: user?.username || 'comercial'
       });
+      setMessage(`✅ Cliente creado: ${username} / ${password}`);
       setShowClienteForm(false);
+      await fetchClientes();
     } catch (error) {
       console.error('Error al crear cliente:', error);
       setMessage('Error al crear cliente: ' + error.message);

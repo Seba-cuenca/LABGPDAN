@@ -40,6 +40,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
   const [ultimoRecordatorio, setUltimaRecordatorio] = useState(null);
   const [notificationsEnabled, setNotificationsEnabled] = useState(false);
   const [showNotificationSetup, setShowNotificationSetup] = useState(false);
+  const [mostrarHistorial, setMostrarHistorial] = useState(false);
 
   const razas = [
     { id: 'yorkshire', name: 'Yorkshire', image: '/yorkshire.webp' },
@@ -877,11 +878,27 @@ const ClienteDashboard = ({ user, onLogout }) => {
           )}
 
           <div className="pedidos-list">
-            <h3>Mis Pedidos</h3>
+            <h3>
+              Mis Pedidos 
+              <button
+                onClick={() => setMostrarHistorial(!mostrarHistorial)}
+                className="btn btn-secondary btn-sm"
+                style={{ marginLeft: '1rem', fontSize: '0.8rem' }}
+              >
+                {mostrarHistorial ? '📋 Ver Activos' : '📜 Ver Historial'}
+              </button>
+            </h3>
             {pedidos.length === 0 ? (
               <p>No tienes pedidos registrados.</p>
             ) : (
-              pedidos.map(pedido => (
+              pedidos
+                .filter(pedido => {
+                  // Filtrar según vista actual
+                  const estaCerrado = pedido.pedidoCerrado === true || pedido.estado === 'recibido';
+                  return mostrarHistorial ? estaCerrado : !estaCerrado;
+                })
+                .sort((a, b) => (a.fechaPedido > b.fechaPedido ? 1 : -1))
+                .map(pedido => (
                 <div key={pedido._id || pedido.id} className="pedido-card">
                   <div className="pedido-header">
                     <span className="pedido-numero">{pedido.numeroPedido || 'N/A'}</span>
