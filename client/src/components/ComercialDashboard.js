@@ -9,6 +9,8 @@ const ComercialDashboard = ({ user, onLogout }) => {
   const [showClienteForm, setShowClienteForm] = useState(false);
   const [clienteEditando, setClienteEditando] = useState(null);
   const [showEditModal, setShowEditModal] = useState(false);
+  const [mostrarEliminados, setMostrarEliminados] = useState(false);
+  const [clientesEliminados, setClientesEliminados] = useState([]);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
   const [activeTab, setActiveTab] = useState('clientes');
@@ -59,7 +61,11 @@ const ComercialDashboard = ({ user, onLogout }) => {
       const clientesFiltrados = clientesData.filter(u => 
         u.role === 'cliente' && u.activo !== false && u.eliminado !== true
       );
+      const eliminados = clientesData.filter(u => 
+        u.role === 'cliente' && (u.eliminado === true || u.activo === false)
+      );
       setClientes(clientesFiltrados);
+      setClientesEliminados(eliminados);
     } catch (error) {
       console.error('Error al cargar clientes:', error);
     }
@@ -81,9 +87,12 @@ const ComercialDashboard = ({ user, onLogout }) => {
     }
   };
 
-  const eliminarCliente = async (cliente) => {
-    const motivo = window.prompt('Ingrese el motivo para eliminar al cliente:');
-    if (!motivo) return;
+  const eliminarCliente = async (cliente, motivo) => {
+    if (!motivo || motivo.trim().length === 0) {
+      setMessage('❌ Debe especificar un motivo de eliminación');
+      return;
+    }
+    
     try {
       await userService.updateUser(cliente.id, {
         activo: false,
@@ -92,11 +101,29 @@ const ComercialDashboard = ({ user, onLogout }) => {
         eliminadoPor: user?.username || 'comercial',
         fechaEliminacion: new Date()
       });
-      setMessage('🗑️ Cliente marcado como eliminado con motivo registrado');
+      setMessage('✅ Cliente marcado como eliminado con motivo registrado');
       fetchClientes();
     } catch (error) {
       console.error('Error al eliminar cliente:', error);
       setMessage('Error al eliminar cliente: ' + error.message);
+    }
+  };
+
+  const eliminarClientePermanentemente = async (cliente) => {
+    if (!window.confirm(`⚠️ ¿Eliminar PERMANENTEMENTE a "${cliente.razonSocial || cliente.nombreFantasia}"?\n\nEsta acción NO se puede deshacer.\nSe borrarán todos sus datos del sistema.`)) {
+      return;
+    }
+    
+    setLoading(true);
+    try {
+      await userService.deleteUser(cliente.id);
+      setMessage('✅ Cliente eliminado permanentemente del sistema');
+      fetchClientes();
+    } catch (error) {
+      console.error('Error al eliminar permanentemente:', error);
+      setMessage('❌ Error al eliminar permanentemente: ' + error.message);
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -369,12 +396,20 @@ const ComercialDashboard = ({ user, onLogout }) => {
           <div className="comercial-clientes-section">
             <div className="clientes-header">
               <h3>Gestión de Clientes</h3>
-              <button
-                className="btn btn-primary"
-                onClick={() => setShowClienteForm(true)}
-              >
-                ➕ Nuevo Cliente
-              </button>
+              <div style={{ display: 'flex', gap: '10px' }}>
+                <button
+                  className="btn btn-primary"
+                  onClick={() => setShowClienteForm(true)}
+                >
+                  ➕ Nuevo Cliente
+                </button>
+                <button
+                  className={`btn ${mostrarEliminados ? 'btn-secondary' : 'btn-warning'}`}
+                  onClick={() => setMostrarEliminados(!mostrarEliminados)}
+                >
+                  {mostrarEliminados ? '👤 Ver Activos' : `🗑️ Ver Eliminados (${clientesEliminados.length})`}
+                </button>
+              </div>
             </div>
 
             {/* Estadísticas Generales */}
@@ -409,7 +444,7 @@ const ComercialDashboard = ({ user, onLogout }) => {
 
             {/* Lista de Clientes */}
             <div className="clientes-comercial-grid">
-              {clientes.map(cliente => {
+              {!mostrarEliminados && clientes.map(cliente => {
                 const stats = getEstadisticasCliente(cliente.id);
                 const clima = weatherData[`${cliente.ciudad}-${cliente.provincia}`];
                 
@@ -498,6 +533,38 @@ const ComercialDashboard = ({ user, onLogout }) => {
                   </div>
                 );
               })}
+              
+              {/* Lista de Clientes Eliminados */}
+              {mostrarEliminados && clientesEliminados.map(cliente => (
+                <div key={cliente.id} className="cliente-comercial-card" style={{ backgroundColor: '#fff3cd', borderLeft: '4px solid #ffc107' }}>
+                  <div className="cliente-header">
+                    <div className="cliente-info">
+                      <h4>{cliente.razonSocial || cliente.nombreFantasia}</h4>
+                      <p>🗑️ Eliminado: {cliente.fechaEliminacion ? new Date(cliente.fechaEliminacion.seconds * 1000).toLocaleDateString('es-AR') : 'N/A'}</p>
+                      {cliente.motivoEliminacion && (
+                        <p style={{ color: '#856404', fontSize: '0.9rem', marginTop: '5px' }}>
+                          <strong>Motivo:</strong> {cliente.motivoEliminacion}
+                        </p>
+                      )}
+                      {cliente.eliminadoPor && (
+                        <p style={{ color: '#856404', fontSize: '0.85rem' }}>
+                          <strong>Por:</strong> {cliente.eliminadoPor}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="cliente-actions">
+                    <button
+                      className="btn btn-sm btn-danger"
+                      onClick={() => eliminarClientePermanentemente(cliente)}
+                      disabled={loading}
+                    >
+                      💀 Eliminar Permanentemente
+                    </button>
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
         )}
