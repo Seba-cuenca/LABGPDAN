@@ -1172,6 +1172,35 @@ const ComercialDashboard = ({ user, onLogout }) => {
                     ))}
                   </div>
                 </div>
+
+                <div className="form-group">
+                  <label>Razas permitidas para pedir:</label>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
+                    {['yorkshire', 'duroc', 'landrace'].map(raza => (
+                      <label key={raza} style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+                        <input
+                          type="checkbox"
+                          checked={(clienteEditando.configPedido?.razasPermitidas || ['yorkshire', 'duroc', 'landrace']).includes(raza)}
+                          onChange={(e) => {
+                            const permitidas = clienteEditando.configPedido?.razasPermitidas || ['yorkshire', 'duroc', 'landrace'];
+                            const nuevasPermitidas = e.target.checked
+                              ? [...permitidas, raza]
+                              : permitidas.filter(r => r !== raza);
+                            setClienteEditando({
+                              ...clienteEditando,
+                              configPedido: {
+                                ...(clienteEditando.configPedido || {}),
+                                razasPermitidas: nuevasPermitidas
+                              }
+                            });
+                          }}
+                        />
+                        {raza.charAt(0).toUpperCase() + raza.slice(1)}
+                      </label>
+                    ))}
+                  </div>
+                  <small>Selecciona qué razas puede pedir este cliente en sus pedidos</small>
+                </div>
               </div>
 
               {/* Información Básica */}

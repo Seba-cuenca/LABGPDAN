@@ -36,17 +36,20 @@ const ClienteDashboard = ({ user, onLogout }) => {
 
   // Estados para recordatorios
   const [showRecordatorio, setShowRecordatorio] = useState(false);
-  const [recordatorioTipo, setRecordatorioTipo] = useState('');
   const [ultimoRecordatorio, setUltimaRecordatorio] = useState(null);
   const [notificationsEnabled, setNotificationsEnabled] = useState(false);
   const [showNotificationSetup, setShowNotificationSetup] = useState(false);
   const [mostrarHistorial, setMostrarHistorial] = useState(false);
 
-  const razas = [
+  const todasLasRazas = [
     { id: 'yorkshire', name: 'Yorkshire', image: '/yorkshire.webp' },
     { id: 'duroc', name: 'Duroc', image: '/duroc.webp' },
     { id: 'landrace', name: 'Landrace', image: '/landrace.webp' }
   ];
+
+  // Filtrar razas según configuración del cliente
+  const razasPermitidas = getUserConfig().razasPermitidas || ['yorkshire', 'duroc', 'landrace'];
+  const razas = todasLasRazas.filter(r => razasPermitidas.includes(r.id));
 
   // Auto-repetición de pedidos (configurable por cliente)
   const [autoRepetir, setAutoRepetir] = useState(() => {
@@ -56,6 +59,8 @@ const ClienteDashboard = ({ user, onLogout }) => {
       return false;
     }
   });
+
+  const [recordatorioTipo, setRecordatorioTipo] = useState('');
 
   const toggleAutoRepetir = async () => {
     try {
