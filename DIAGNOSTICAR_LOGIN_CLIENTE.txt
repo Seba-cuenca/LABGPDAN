@@ -1,0 +1,168 @@
+================================================================================
+DIAGNÓSTICO: LOGIN DE CLIENTE CREADO POR COMERCIAL
+================================================================================
+
+PROBLEMA: El cliente creado por comercial no puede loguearse.
+
+================================================================================
+
+PASO 1: VERIFICAR QUE EL CLIENTE FUE CREADO
+================================================================================
+
+1. Loguéate como COMERCIAL (usuario: comercial / password: comercial123)
+2. Crea un nuevo cliente de prueba
+3. Anota las credenciales que aparecen en el mensaje:
+   Ejemplo: "✅ Cliente creado: granja-test / GPDAN2025"
+4. El USERNAME será algo como: granja-test (basado en el nombreFantasia)
+5. El PASSWORD siempre es: GPDAN2025
+
+================================================================================
+
+PASO 2: VERIFICAR EN FIREBASE CONSOLE
+================================================================================
+
+1. Abre: https://console.firebase.google.com/
+2. Selecciona tu proyecto
+3. Ve a Firestore Database
+4. Busca la colección "users"
+5. Busca el documento del cliente recién creado
+6. Verifica que tenga estos campos:
+   - username: "granja-test" (o el que se generó)
+   - role: "cliente"
+   - activo: true
+   - credencialesGeneradas:
+     - usuario: "granja-test"
+     - password: "GPDAN2025"
+     - passwordFija: true
+
+================================================================================
+
+PASO 3: INTENTAR LOGIN Y VERIFICAR CONSOLA
+================================================================================
+
+1. Cierra sesión del comercial
+2. En la pantalla de login, abre la consola (F12 → Console)
+3. Intenta loguearte con las credenciales del cliente:
+   - Usuario: granja-test (o el que se generó)
+   - Password: GPDAN2025
+4. Mira los mensajes en la consola:
+   - "Intentando autenticar usuario: granja-test"
+   - "Usuarios encontrados: X"
+   - "Validando contraseña para usuario: granja-test Role: cliente"
+   - "Autenticación exitosa" o "Contraseña incorrecta"
+
+================================================================================
+
+POSIBLES PROBLEMAS Y SOLUCIONES:
+================================================================================
+
+PROBLEMA 1: "Usuario no encontrado o cuenta inactiva"
+CAUSA: El campo "activo" no está en true o el usuario no existe
+SOLUCIÓN: 
+  - Ve a Firebase Console
+  - Edita el documento del usuario
+  - Asegúrate que "activo: true"
+
+PROBLEMA 2: "Credenciales incorrectas"
+CAUSA: La contraseña no coincide o no está guardada correctamente
+SOLUCIÓN:
+  - Ve a Firebase Console
+  - Verifica que exista el campo: credencialesGeneradas.password = "GPDAN2025"
+  - Si no existe o es diferente, edítalo manualmente
+
+PROBLEMA 3: "Usuario no encontrado"
+CAUSA: El username no coincide con lo que está en Firebase
+SOLUCIÓN:
+  - Verifica en Firebase Console cuál es el username exacto
+  - Usa exactamente ese username en el login
+
+PROBLEMA 4: El cliente está marcado como "eliminado"
+CAUSA: El campo "eliminado: true" está presente
+SOLUCIÓN:
+  - Ve a Firebase Console
+  - Elimina el campo "eliminado" o cámbialo a false
+
+================================================================================
+
+SCRIPT TEMPORAL PARA AGREGAR AL LOGIN.JS (SOLO PARA DEBUG):
+================================================================================
+
+Agrega esto ANTES de la línea que dice "const user = await userService.authenticate":
+
+```javascript
+console.log('=== DEBUG LOGIN ===');
+console.log('Username ingresado:', credentials.username);
+console.log('Password ingresado:', credentials.password);
+```
+
+Y en firebaseService.js, en la función authenticate, agrega DESPUÉS de encontrar el usuario:
+
+```javascript
+console.log('=== DEBUG USER ===');
+console.log('Usuario encontrado:', user);
+console.log('Credenciales guardadas:', user.credencialesGeneradas);
+console.log('Password guardada:', user.credencialesGeneradas?.password);
+console.log('Password ingresada:', password);
+console.log('¿Coinciden?:', password === user.credencialesGeneradas?.password);
+```
+
+================================================================================
+
+SOLUCIÓN RÁPIDA SI NADA FUNCIONA:
+================================================================================
+
+Opción A: Crear el usuario manualmente en Firebase Console
+1. Ve a Firestore → users → Add document
+2. Copia la estructura de un cliente existente que SÍ funcione
+3. Cambia los datos personales
+4. Asegúrate de tener: username, password en credencialesGeneradas, activo: true
+
+Opción B: Modificar el código de creación de clientes
+Si el problema persiste, podemos cambiar ComercialDashboard.js para que también
+guarde la contraseña en un campo "password" directamente en el documento:
+
+```javascript
+await userService.createUser({
+  ...nuevoCliente,
+  username: username,
+  password: password,  // <-- AGREGAR ESTA LÍNEA
+  role: 'cliente',
+  activo: true,
+  // ... resto del código
+});
+```
+
+Y luego modificar firebaseService.js authenticate para verificar también:
+
+```javascript
+const isValidPassword = password === validPasswords[username] || 
+                       (user.role === 'cliente' && user.credencialesGeneradas && password === user.credencialesGeneradas.password) ||
+                       (user.password && password === user.password);  // <-- AGREGAR ESTA LÍNEA
+```
+
+================================================================================
+
+CREDENCIALES DE TODOS LOS USUARIOS DEL SISTEMA:
+================================================================================
+
+ADMIN:
+  usuario: admin
+  password: admin123
+
+LABORATORIO:
+  usuario: laboratorio1
+  password: lab123
+
+COMERCIAL:
+  usuario: comercial
+  password: comercial123
+
+CLIENTE (creado por sistema):
+  usuario: cliente1
+  password: cliente123
+
+CLIENTE (creado por comercial):
+  usuario: [generado según nombre de granja]
+  password: GPDAN2025
+
+================================================================================

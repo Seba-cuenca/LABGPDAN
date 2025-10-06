@@ -136,9 +136,10 @@ export const userService = {
 
       console.log('Validando contraseña para usuario:', username, 'Role:', user.role);
 
-      // Permitir contraseñas predefinidas y contraseñas generadas para clientes
+      // Permitir contraseñas predefinidas, contraseñas generadas para clientes, y password directo
       const isValidPassword = password === validPasswords[username] || 
-                             (user.role === 'cliente' && user.credencialesGeneradas && password === user.credencialesGeneradas.password);
+                             (user.role === 'cliente' && user.credencialesGeneradas && password === user.credencialesGeneradas.password) ||
+                             (user.password && password === user.password);
 
       if (!isValidPassword) {
         console.error('Contraseña incorrecta para usuario:', username);

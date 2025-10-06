@@ -244,6 +244,7 @@ const ComercialDashboard = ({ user, onLogout }) => {
       await userService.createUser({
         ...nuevoCliente,
         username: username,
+        password: password,
         role: 'cliente',
         activo: true,
         bloqueado: false,

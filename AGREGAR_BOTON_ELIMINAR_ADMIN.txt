@@ -1,0 +1,133 @@
+================================================================================
+CÓDIGO PARA AGREGAR BOTÓN ELIMINAR EN ADMIN
+================================================================================
+
+ARCHIVO: client/src/components/LaboratorioDashboard.js
+UBICACIÓN: Línea 3118, DESPUÉS del botón "✉️ Enviar Email"
+
+================================================================================
+
+BUSCA ESTA SECCIÓN (alrededor de línea 3113-3118):
+
+                        <button
+                          className="btn btn-sm btn-primary"
+                          onClick={() => abrirEmailOutlook(cliente)}
+                        >
+                          ✉️ Enviar Email
+                        </button>
+                      </div>
+
+================================================================================
+
+AGREGA ESTE CÓDIGO ANTES DEL </div> (después del botón "Enviar Email"):
+
+                        <button
+                          className="btn btn-sm btn-danger"
+                          onClick={async () => {
+                            const motivo = prompt('Ingrese el motivo de la eliminación:');
+                            if (!motivo || motivo.trim().length === 0) {
+                              if (motivo !== null) {
+                                setMessage('❌ Debe especificar un motivo de eliminación');
+                              }
+                              return;
+                            }
+                            
+                            if (!window.confirm(`¿Eliminar cliente "${cliente.razonSocial || cliente.nombreFantasia}"?\n\nMotivo: ${motivo}`)) {
+                              return;
+                            }
+                            
+                            setLoading(true);
+                            try {
+                              await userService.updateUser(cliente.id, {
+                                eliminado: true,
+                                fechaEliminacion: new Date(),
+                                motivoEliminacion: motivo,
+                                eliminadoPor: user.username
+                              });
+                              setMessage(`✅ Cliente eliminado: ${cliente.razonSocial || cliente.nombreFantasia}`);
+                              fetchClientes();
+                            } catch (error) {
+                              console.error('Error al eliminar cliente:', error);
+                              setMessage(`❌ Error: ${error.message}`);
+                            } finally {
+                              setLoading(false);
+                              setTimeout(() => setMessage(''), 3000);
+                            }
+                          }}
+                        >
+                          🗑️ Eliminar
+                        </button>
+
+================================================================================
+
+RESULTADO FINAL DEBE QUEDAR ASÍ:
+
+                        <button
+                          className="btn btn-sm btn-primary"
+                          onClick={() => abrirEmailOutlook(cliente)}
+                        >
+                          ✉️ Enviar Email
+                        </button>
+                        <button
+                          className="btn btn-sm btn-danger"
+                          onClick={async () => {
+                            const motivo = prompt('Ingrese el motivo de la eliminación:');
+                            if (!motivo || motivo.trim().length === 0) {
+                              if (motivo !== null) {
+                                setMessage('❌ Debe especificar un motivo de eliminación');
+                              }
+                              return;
+                            }
+                            
+                            if (!window.confirm(`¿Eliminar cliente "${cliente.razonSocial || cliente.nombreFantasia}"?\n\nMotivo: ${motivo}`)) {
+                              return;
+                            }
+                            
+                            setLoading(true);
+                            try {
+                              await userService.updateUser(cliente.id, {
+                                eliminado: true,
+                                fechaEliminacion: new Date(),
+                                motivoEliminacion: motivo,
+                                eliminadoPor: user.username
+                              });
+                              setMessage(`✅ Cliente eliminado: ${cliente.razonSocial || cliente.nombreFantasia}`);
+                              fetchClientes();
+                            } catch (error) {
+                              console.error('Error al eliminar cliente:', error);
+                              setMessage(`❌ Error: ${error.message}`);
+                            } finally {
+                              setLoading(false);
+                              setTimeout(() => setMessage(''), 3000);
+                            }
+                          }}
+                        >
+                          🗑️ Eliminar
+                        </button>
+                      </div>
+
+================================================================================
+
+INSTRUCCIONES:
+1. Abre LaboratorioDashboard.js en VS Code
+2. Presiona Ctrl+F y busca: "✉️ Enviar Email"
+3. Encontrarás el botón alrededor de la línea 3114
+4. DESPUÉS del cierre </button> de "Enviar Email"
+5. ANTES del cierre </div>
+6. Pega el código del botón "🗑️ Eliminar"
+7. Guarda el archivo
+8. Ejecuta: git add -A && git commit -m "feat(admin): agregar boton eliminar en lista clientes" && git push
+
+================================================================================
+
+FUNCIONALIDAD DEL BOTÓN:
+
+✅ Pide motivo de eliminación (prompt)
+✅ Valida que el motivo no esté vacío
+✅ Pide confirmación final
+✅ Hace soft delete (marca como eliminado)
+✅ Guarda: fecha, motivo, quién eliminó
+✅ Refresca la lista de clientes
+✅ Muestra mensaje de éxito/error
+
+================================================================================
