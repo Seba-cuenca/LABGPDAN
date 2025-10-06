@@ -129,6 +129,47 @@ const Login = ({ onLogin }) => {
         <button type="submit" className="btn btn-primary" disabled={loading}>
           {loading ? 'Ingresando...' : 'Ingresar'}
         </button>
+
+        {/* Herramientas del sistema */}
+        <div style={{ marginTop: '20px', textAlign: 'center' }}>
+          <button 
+            type="button"
+            onClick={() => setShowSystemTools(!showSystemTools)}
+            style={{ 
+              background: 'none', 
+              border: 'none', 
+              color: '#666', 
+              fontSize: '12px', 
+              cursor: 'pointer',
+              textDecoration: 'underline'
+            }}
+          >
+            {showSystemTools ? 'Ocultar herramientas' : 'Herramientas del sistema'}
+          </button>
+        </div>
+
+        {showSystemTools && (
+          <div style={{ marginTop: '15px', display: 'flex', gap: '10px', flexDirection: 'column' }}>
+            <button
+              type="button"
+              onClick={handleVerifyUsers}
+              disabled={creatingUsers}
+              className="btn btn-secondary"
+              style={{ fontSize: '13px', padding: '8px' }}
+            >
+              {creatingUsers ? '⏳ Verificando...' : '🔍 Verificar Usuarios'}
+            </button>
+            <button
+              type="button"
+              onClick={handleCreateSystemUsers}
+              disabled={creatingUsers}
+              className="btn btn-warning"
+              style={{ fontSize: '13px', padding: '8px' }}
+            >
+              {creatingUsers ? '⏳ Creando...' : '🔧 Crear/Actualizar Usuarios'}
+            </button>
+          </div>
+        )}
       </form>
     </div>
   );
