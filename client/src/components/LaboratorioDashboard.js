@@ -3879,6 +3879,10 @@ Email: ${remitente}`;
                       <li><strong>Duroc:</strong> Hasta 280 kg, madurez a 6.5 meses</li>
                       <li><strong>Landrace:</strong> Hasta 270 kg, madurez a 6.3 meses</li>
                     </ul>
+                  </div>
+                  <div className="info-item">
+                    <strong>Registro Automático:</strong> Los animales se registran automáticamente cuando se crean pedidos con información del animal
+                  </div>
                 </div>
               </div>
             </div>
