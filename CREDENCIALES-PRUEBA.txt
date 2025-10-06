@@ -1,0 +1,59 @@
+========================================
+CREDENCIALES DE PRUEBA - GPDAN LABORATORIO
+========================================
+
+URL DEL SISTEMA: http://localhost:3000
+
+USUARIOS PREDEFINIDOS:
+----------------------
+
+🔬 LABORATORIO
+Usuario: laboratorio
+Contraseña: lab123
+Función: Gestionar pedidos, cambiar estados, procesar órdenes
+
+👨‍💼 ADMINISTRADOR
+Usuario: admin  
+Contraseña: admin123
+Función: Acceso completo al sistema
+
+👨‍🌾 CLIENTE (crear después de instalar)
+Usuario: cliente1
+Contraseña: cliente123
+Empresa: Granja San Martin
+Función: Crear y seguir pedidos
+
+PARA CREAR EL CLIENTE DE PRUEBA:
+-------------------------------
+Ejecutar: node crear-cliente-prueba.js
+O usar: npm run crear-cliente
+
+FUNCIONALIDADES DE PRUEBA:
+--------------------------
+✅ Login con diferentes roles
+✅ Crear pedidos (cliente)
+✅ Gestionar pedidos (laboratorio)  
+✅ Selección de razas con imágenes
+✅ Tracking de tiempos
+✅ Estados de pedido
+✅ Reportes (requiere configurar email)
+
+RAZAS DISPONIBLES:
+-----------------
+🐷 Yorkshire - Raza blanca, prolífica
+🐷 Duroc - Raza roja, carne de calidad  
+🐷 Landrace - Raza blanca, maternal
+🐷 Híbrido - Cruces especializados
+
+TIPOS DE DOSIS:
+--------------
+💉 Post-cervical - Técnica avanzada
+💉 Tradicional - Método estándar
+
+ESTADOS DE PEDIDO:
+-----------------
+📋 Pendiente → En Proceso → Listo → Enviado → Entregado
+
+========================================
+GPDAN Argentina - Sistema v1.0
+========================================

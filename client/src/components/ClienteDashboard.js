@@ -1,0 +1,1403 @@
+import React, { useState, useEffect } from 'react';
+import axios from 'axios';
+import { pedidoService, notificationService, userService } from '../services/firebaseService';
+// Solo Firebase en producción
+import { offlineService } from '../services/offlineService';
+import notificationServicePush from '../services/notificationService';
+import ConnectivityStatus from './ConnectivityStatus';
+import SyncNotification from './SyncNotification';
+
+const ClienteDashboard = ({ user, onLogout }) => {
+  const [pedidos, setPedidos] = useState([]);
+  const [showForm, setShowForm] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [message, setMessage] = useState('');
+  const [pedidoSeleccionado, setPedidoSeleccionado] = useState(null);
+  const [timelinePedido, setTimelinePedido] = useState(null);
+  const [useFirebase, setUseFirebase] = useState(false);
+  const [unsubscribePedidos, setUnsubscribePedidos] = useState(null);
+  const [newPedido, setNewPedido] = useState({
+    fechaLlegadaDeseada: '',
+    observaciones: '',
+    items: []
+  });
+  
+  const [currentItem, setCurrentItem] = useState({
+    raza: '',
+    cantidad: '',
+    tipoDosis: ''
+  });
+
+  // Estados para confirmación de recepción
+  const [showConfirmacionModal, setShowConfirmacionModal] = useState(false);
+  const [pedidoAConfirmar, setPedidoAConfirmar] = useState(null);
+  const [observacionesRecepcion, setObservacionesRecepcion] = useState('');
+  const [tieneQuejas, setTieneQuejas] = useState(false);
+
+  // Estados para recordatorios
+  const [showRecordatorio, setShowRecordatorio] = useState(false);
+  const [recordatorioTipo, setRecordatorioTipo] = useState('');
+  const [ultimoRecordatorio, setUltimaRecordatorio] = useState(null);
+  const [notificationsEnabled, setNotificationsEnabled] = useState(false);
+  const [showNotificationSetup, setShowNotificationSetup] = useState(false);
+
+  const razas = [
+    { id: 'yorkshire', name: 'Yorkshire', image: '/yorkshire.webp' },
+    { id: 'duroc', name: 'Duroc', image: '/duroc.webp' },
+    { id: 'landrace', name: 'Landrace', image: '/landrace.webp' }
+  ];
+
+  // Auto-repetición de pedidos (configurable por cliente)
+  const [autoRepetir, setAutoRepetir] = useState(() => {
+    try {
+      return !!getUserConfig().autoRepetir;
+    } catch {
+      return false;
+    }
+  });
+
+  const toggleAutoRepetir = async () => {
+    try {
+      const u = JSON.parse(localStorage.getItem('user')) || {};
+      const cfg = getUserConfig();
+      const nuevo = !autoRepetir;
+      const nuevoCfg = { ...cfg, autoRepetir: nuevo };
+      await userService.updateUser(u.id, { configPedido: nuevoCfg });
+      const actualizado = { ...u, configPedido: nuevoCfg };
+      localStorage.setItem('user', JSON.stringify(actualizado));
+      setAutoRepetir(nuevo);
+      setMessage(nuevo ? '🔁 Auto-repetición habilitada' : '🔁 Auto-repetición deshabilitada');
+      setTimeout(() => setMessage(''), 2500);
+    } catch (e) {
+      setMessage('Error actualizando auto-repetición: ' + (e.message || ''));
+    }
+  };
+
+  // Stubs de recordatorios/notificaciones para compilar
+  const initializeNotifications = () => {
+    // Inicialización ya cubierta por setupNotifications/notificationServicePush
+    return true;
+  };
+
+  const verificarRecordatorio = () => {
+    // Lógica mínima: por defecto no mostrar recordatorio automático
+    return { mostrar: false, tipo: 'morning' };
+  };
+
+  const getMensajeRecordatorio = (tipo) => {
+    // Mensaje placeholder según tipo
+    const map = {
+      morning: 'Recordatorio de pedido (mañana) disponible.',
+      afternoon: 'Recordatorio de pedido (tarde) disponible.',
+      evening: 'Recordatorio de pedido (noche) disponible.'
+    };
+    return map[tipo] || 'Recordatorio de pedido disponible.';
+  };
+
+  const cerrarRecordatorio = () => {
+    setShowRecordatorio(false);
+    const ts = new Date().toISOString();
+    setUltimaRecordatorio(ts);
+    try { localStorage.setItem('ultimoRecordatorio', ts); } catch {}
+  };
+
+  // Validación de horarios según configuración del cliente
+  const getUserConfig = () => {
+    const u = JSON.parse(localStorage.getItem('user')) || {};
+    return (
+      u.configPedido || {
+        autoRepetir: false,
+        frecuencia: 'semanal',
+        produceTodosLosDias: true,
+        anticipacionHoras: 24,
+        diasLlegadaActivos: ['martes','miercoles','jueves','viernes','sabado','domingo'],
+        limites: {
+          lunes:    { hasta: '23:00', cortes: [{ llegada: 'martes', hasta: '12:00' }] },
+          martes:   { hasta: '12:00', cortes: [{ llegada: 'miercoles', hasta: '12:00' }] },
+          miercoles:{ hasta: '23:00', cortes: [{ llegada: 'jueves', hasta: '23:00' }] },
+          jueves:   { hasta: '23:00', cortes: [{ llegada: 'viernes', hasta: '23:00' }] },
+          viernes:  { hasta: '20:00', cortes: [{ llegada: 'sabado', hasta: '20:00' }] },
+          sabado:   { hasta: '00:00', cortes: [] },
+          domingo:  { hasta: '23:00', cortes: [{ llegada: 'lunes', hasta: '23:00' }] }
+        }
+      }
+    );
+  };
+
+  const getDayKey = (dateObj) => {
+    const dias = ['domingo','lunes','martes','miercoles','jueves','viernes','sabado'];
+    return dias[dateObj.getDay()];
+  };
+
+  const compareHHMM = (a, b) => {
+    const [ah, am] = a.split(':').map(Number);
+    const [bh, bm] = b.split(':').map(Number);
+    if (ah !== bh) return ah - bh;
+    return am - bm;
+  };
+
+  const puedeRealizarPedidos = () => {
+    const cfg = getUserConfig();
+    const ahora = new Date();
+    const hoy = getDayKey(ahora);
+    const hh = String(ahora.getHours()).padStart(2, '0');
+    const mm = String(ahora.getMinutes()).padStart(2, '0');
+    const horaActual = `${hh}:${mm}`;
+
+    const reglaHoy = cfg.limites?.[hoy];
+    if (!reglaHoy) return { puede: true, razon: '' };
+
+    if (compareHHMM(horaActual, reglaHoy.hasta) > 0) {
+      return { puede: false, razon: `Fuera de horario para hoy (${hoy}). Límite ${reglaHoy.hasta} hs.` };
+    }
+
+    // Validar anticipación y días de llegada con fecha seleccionada (si existe)
+    if (newPedido?.fechaLlegadaDeseada) {
+      const llegada = new Date(newPedido.fechaLlegadaDeseada);
+      const diffHoras = (llegada.getTime() - ahora.getTime()) / (1000 * 60 * 60);
+      if (diffHoras < cfg.anticipacionHoras) {
+        return { puede: false, razon: `Se requieren ${cfg.anticipacionHoras} hs de anticipación.` };
+      }
+      const diaLlegada = getDayKey(llegada);
+      if (Array.isArray(cfg.diasLlegadaActivos) && !cfg.diasLlegadaActivos.includes(diaLlegada)) {
+        return { puede: false, razon: `El día de llegada (${diaLlegada}) no está habilitado para este cliente.` };
+      }
+    }
+
+    return { puede: true, razon: '' };
+  };
+
+  const getDiasProduccion = () => {
+    return 'Laboratorio produce todos los días con 24hs de anticipación (configurable por cliente).';
+  };
+
+  // Configurar notificaciones
+  const setupNotifications = async () => {
+    try {
+      const success = await notificationServicePush.initialize();
+      setNotificationsEnabled(success);
+      setShowNotificationSetup(false);
+      
+      if (success) {
+        setMessage('✅ Notificaciones habilitadas correctamente');
+        // Mostrar notificación de prueba
+        notificationServicePush.showTestNotification();
+      } else {
+        setMessage('❌ No se pudieron habilitar las notificaciones');
+      }
+    } catch (error) {
+      setMessage('Error configurando notificaciones: ' + error.message);
+    }
+  };
+
+  // Enviar notificación de prueba
+  const sendTestNotification = () => {
+    if (notificationsEnabled) {
+      notificationServicePush.showOrderReminder('morning');
+      setMessage('📱 Notificación de prueba enviada');
+    } else {
+      setMessage('❌ Las notificaciones no están habilitadas');
+    }
+  };
+
+  useEffect(() => {
+    // Usar Firebase siempre en producción
+    setUseFirebase(true);
+    
+    // Usar Firebase siempre
+    setupFirebaseListeners();
+
+    // Verificar recordatorios al cargar
+    const recordatorioGuardado = localStorage.getItem('ultimoRecordatorio');
+    if (recordatorioGuardado) {
+      setUltimaRecordatorio(recordatorioGuardado);
+    }
+
+    // Inicializar notificaciones push
+    initializeNotifications();
+
+    // Verificar si debe mostrar recordatorio
+    const verificacion = verificarRecordatorio();
+    if (verificacion.mostrar) {
+      setRecordatorioTipo(verificacion.tipo);
+      setShowRecordatorio(true);
+    }
+
+    // Configurar verificación periódica cada 30 minutos
+    const intervaloRecordatorio = setInterval(() => {
+      const verificacion = verificarRecordatorio();
+      if (verificacion.mostrar) {
+        setRecordatorioTipo(verificacion.tipo);
+        setShowRecordatorio(true);
+      }
+    }, 30 * 60 * 1000); // 30 minutos
+
+    // Listeners para sincronización offline
+    const handleSyncSuccess = (event) => {
+      const { action } = event.detail;
+      console.log('🔄 Sincronización exitosa, actualizando datos...', action.type);
+      
+      // Refrescar pedidos si se sincronizó una acción relacionada
+      if (['CREATE_PEDIDO', 'UPDATE_PEDIDO', 'CHANGE_ESTADO'].includes(action.type)) {
+        fetchPedidos();
+      }
+    };
+
+    const handleSyncComplete = (event) => {
+      const { successful, failed } = event.detail;
+      if (successful > 0) {
+        setMessage(`✅ ${successful} acciones sincronizadas exitosamente`);
+        setTimeout(() => setMessage(''), 3000);
+      }
+    };
+
+    window.addEventListener('gpdan-sync-success', handleSyncSuccess);
+    window.addEventListener('gpdan-sync-complete', handleSyncComplete);
+    
+    // Cleanup al desmontar
+    return () => {
+      if (unsubscribePedidos) {
+        unsubscribePedidos();
+      }
+      if (intervaloRecordatorio) {
+        clearInterval(intervaloRecordatorio);
+      }
+      window.removeEventListener('gpdan-sync-success', handleSyncSuccess);
+      window.removeEventListener('gpdan-sync-complete', handleSyncComplete);
+    };
+  }, []);
+
+  const setupFirebaseListeners = () => {
+    const user = JSON.parse(localStorage.getItem('user'));
+    if (!user || !user.id) {
+      console.error('Usuario no válido:', user);
+      return;
+    }
+
+    try {
+      // Escuchar cambios en pedidos en tiempo real
+      const unsubscribe = pedidoService.onPedidosChange(
+        (pedidosActualizados) => {
+          setPedidos(Array.isArray(pedidosActualizados) ? pedidosActualizados : []);
+          setMessage(''); // Limpiar mensajes de error
+        },
+        user.id,
+        user.role
+      );
+      
+      setUnsubscribePedidos(() => unsubscribe);
+    } catch (error) {
+      console.error('Error configurando listeners Firebase:', error);
+      // Fallback a fetch manual si falla el listener
+      fetchPedidos();
+    }
+  };
+
+  const fetchPedidos = async () => {
+    try {
+      const user = JSON.parse(localStorage.getItem('user'));
+      if (!user || !user.id) {
+        console.error('Usuario no válido para fetch:', user);
+        setPedidos([]);
+        return;
+      }
+      
+      // Usar Firebase siempre
+      const pedidosData = await pedidoService.getPedidos(user.id, user.role);
+      
+      // Asegurar que sea un array
+      setPedidos(Array.isArray(pedidosData) ? pedidosData : []);
+    } catch (error) {
+      setMessage('Error al cargar pedidos');
+      console.error('Error:', error);
+      setPedidos([]); // Fallback a array vacío
+    }
+  };
+
+  const validateForm = () => {
+    const errors = [];
+    
+    if (!newPedido.fechaLlegadaDeseada) errors.push('Debe seleccionar una fecha de llegada');
+    if (newPedido.items.length === 0) errors.push('Debe agregar al menos un item al pedido');
+    
+    return errors;
+  };
+
+  const validateCurrentItem = () => {
+    const errors = [];
+    
+    if (!currentItem.raza) errors.push('Debe seleccionar una raza');
+    if (!currentItem.cantidad || currentItem.cantidad <= 0) errors.push('Debe especificar una cantidad válida');
+    if (!currentItem.tipoDosis) errors.push('Debe seleccionar el tipo de dosis');
+    
+    return errors;
+  };
+
+  const agregarItem = () => {
+    const errors = validateCurrentItem();
+    if (errors.length > 0) {
+      setMessage(`Complete los siguientes campos: ${errors.join(', ')}`);
+      return;
+    }
+
+    const nuevoItem = {
+      id: Date.now(),
+      raza: currentItem.raza,
+      cantidad: parseInt(currentItem.cantidad),
+      tipoDosis: currentItem.tipoDosis
+    };
+
+    setNewPedido(prev => ({
+      ...prev,
+      items: [...prev.items, nuevoItem]
+    }));
+
+    setCurrentItem({
+      raza: '',
+      cantidad: '',
+      tipoDosis: ''
+    });
+
+    setMessage('Item agregado al pedido');
+    setTimeout(() => setMessage(''), 2000);
+  };
+
+  const eliminarItem = (itemId) => {
+    setNewPedido(prev => ({
+      ...prev,
+      items: prev.items.filter(item => item.id !== itemId)
+    }));
+  };
+
+  // Función para limpiar datos y evitar campos undefined
+  const cleanData = (obj) => {
+    if (obj === null || obj === undefined) return null;
+    
+    if (Array.isArray(obj)) {
+      return obj.map(item => cleanData(item)).filter(item => item !== null && item !== undefined);
+    }
+    
+    if (typeof obj === 'object') {
+      const cleaned = {};
+      Object.keys(obj).forEach(key => {
+        const value = obj[key];
+        if (value !== undefined && value !== null) {
+          if (typeof value === 'object') {
+            const cleanedValue = cleanData(value);
+            if (cleanedValue !== null && cleanedValue !== undefined) {
+              cleaned[key] = cleanedValue;
+            }
+          } else {
+            cleaned[key] = value;
+          }
+        }
+      });
+      return Object.keys(cleaned).length > 0 ? cleaned : null;
+    }
+    
+    return obj;
+  };
+
+  const handleSubmit = async () => {
+    setLoading(true);
+    setMessage('');
+
+    // Verificar si se pueden realizar pedidos
+    const verificacion = puedeRealizarPedidos();
+    if (!verificacion.puede) {
+      setMessage(`❌ ${verificacion.razon} ${getDiasProduccion()}`);
+      setLoading(false);
+      return;
+    }
+
+    // Validar formulario
+    const errors = validateForm();
+    if (errors.length > 0) {
+      setMessage(`Por favor complete los siguientes campos: ${errors.join(', ')}`);
+      setLoading(false);
+      return;
+    }
+
+    try {
+      const token = localStorage.getItem('token');
+      const user = JSON.parse(localStorage.getItem('user'));
+      
+      if (!user || !user.id) {
+        throw new Error('Usuario no válido');
+      }
+
+      // Calcular fecha de procesamiento (día siguiente)
+      const fechaActual = new Date();
+      const fechaProcesamiento = new Date(fechaActual);
+      fechaProcesamiento.setDate(fechaActual.getDate() + 1);
+      fechaProcesamiento.setHours(0, 0, 0, 0); // Inicio del día siguiente
+
+      // Preparar datos del pedido asegurando que no haya campos undefined
+      const pedidoData = {
+        fechaLlegadaDeseada: newPedido.fechaLlegadaDeseada || '',
+        observaciones: newPedido.observaciones || '',
+        items: newPedido.items || [],
+        clienteId: user.id || '',
+        fechaProcesamiento: fechaProcesamiento, // Nueva fecha para visibilidad en laboratorio
+        visibleEnLaboratorio: false, // Se hará visible al día siguiente
+        clienteInfo: {
+          username: user.username || '',
+          empresa: user.razonSocial || user.nombreFantasia || user.username || 'Cliente',
+          email: user.email || '',
+          telefono: user.telefono || ''
+        }
+      };
+
+      // Limpiar datos para evitar campos undefined
+      const cleanedData = cleanData(pedidoData);
+      
+      console.log('Datos del pedido a enviar:', cleanedData);
+      
+      // Usar Firebase siempre
+      const created = await pedidoService.createPedido(cleanedData);
+      // Cambiar estado inicial a 'en_proceso' como solicitado
+      if (created && created.id) {
+        try {
+          await pedidoService.cambiarEstado(created.id, 'en_proceso', 'Pedido creado por cliente: pasa a en_proceso', user.id);
+          setMessage('Pedido creado exitosamente (estado: en_proceso)');
+        } catch (e) {
+          console.warn('No se pudo cambiar el estado a en_proceso inmediatamente:', e?.message);
+          setMessage('Pedido creado exitosamente (estado: pendiente)');
+        }
+        // Si auto-repetición está habilitada, guardar plantilla en el usuario
+        try {
+          if (autoRepetir) {
+            const cfg = getUserConfig();
+            const nuevaCfg = {
+              ...cfg,
+              autoRepetir: true,
+              plantilla: {
+                items: newPedido.items || [],
+                observaciones: newPedido.observaciones || '',
+                fechaLlegadaDeseada: newPedido.fechaLlegadaDeseada || '',
+                diaLlegada: newPedido.fechaLlegadaDeseada ? getDayKey(new Date(newPedido.fechaLlegadaDeseada)) : null
+              },
+              // Marcar última generación para referencia
+              ultimaAutoRepeticion: new Date().toISOString()
+            };
+            await userService.updateUser(user.id, { configPedido: nuevaCfg });
+            const uLocal = JSON.parse(localStorage.getItem('user')) || {};
+            localStorage.setItem('user', JSON.stringify({ ...uLocal, configPedido: nuevaCfg }));
+          }
+        } catch (e2) {
+          console.warn('No se pudo guardar plantilla de auto-repetición:', e2?.message);
+        }
+      }
+      // Reiniciar formulario de pedido
+      setNewPedido({
+        fechaLlegadaDeseada: '',
+        observaciones: '',
+        items: []
+      });
+      setCurrentItem({
+        raza: '',
+        cantidad: '',
+        tipoDosis: ''
+      });
+      setShowForm(false);
+      
+      // Solo refrescar si no estamos usando Firebase (que se actualiza automáticamente)
+      if (!useFirebase) {
+        fetchPedidos();
+      }
+    } catch (error) {
+      console.error('Error al crear pedido:', error);
+      setMessage('Error al crear pedido: ' + (error.message || 'Error desconocido'));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const abrirModalConfirmacion = (pedido) => {
+    setPedidoAConfirmar(pedido);
+    setObservacionesRecepcion('');
+    setTieneQuejas(false);
+    setShowConfirmacionModal(true);
+  };
+
+  const confirmarRecepcion = async () => {
+    if (!pedidoAConfirmar) return;
+    
+    setLoading(true);
+    try {
+      // Actualizar el pedido con la confirmación de recepción
+      const updates = {
+        estado: 'recibido',
+        fechaRecepcion: new Date(),
+        observacionesRecepcion: observacionesRecepcion.trim(),
+        tieneQuejas: tieneQuejas,
+        pedidoCerrado: true
+      };
+
+      await pedidoService.updatePedido(pedidoAConfirmar.id, updates);
+      
+      setMessage('Recepción confirmada exitosamente. ¡Gracias por su feedback!');
+      setShowConfirmacionModal(false);
+      setPedidoAConfirmar(null);
+      setObservacionesRecepcion('');
+      setTieneQuejas(false);
+      
+    } catch (error) {
+      console.error('Error al confirmar recepción:', error);
+      setMessage('Error al confirmar recepción: ' + error.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const eliminarPedido = async (pedido) => {
+    // Solo permitir eliminar pedidos registrados (no ingresados al laboratorio)
+    if (!['registrado', 'pendiente'].includes(pedido.estado)) {
+      setMessage('❌ Solo se pueden eliminar pedidos registrados. Una vez ingresados al laboratorio, solo el admin puede eliminarlos.');
+      return;
+    }
+
+    const confirmacion = window.confirm(
+      `¿Está seguro que desea eliminar el pedido ${pedido.numeroPedido}?\n\nEsta acción no se puede deshacer.`
+    );
+
+    if (!confirmacion) return;
+
+    setLoading(true);
+    try {
+      await pedidoService.deletePedido(pedido.id || pedido._id);
+      setMessage('✅ Pedido eliminado exitosamente');
+      
+      // Refrescar la lista si no estamos usando Firebase (que se actualiza automáticamente)
+      if (!useFirebase) {
+        fetchPedidos();
+      }
+    } catch (error) {
+      console.error('Error al eliminar pedido:', error);
+      setMessage('❌ Error al eliminar pedido: ' + error.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const verSeguimiento = async (pedido) => {
+    try {
+      const token = localStorage.getItem('token');
+      const response = await axios.get(`/api/pedidos/${pedido._id}/notificaciones`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      
+      setPedidoSeleccionado(pedido);
+      setTimelinePedido(response.data);
+    } catch (error) {
+      setMessage('Error al cargar seguimiento');
+    }
+  };
+
+  const getEstadoClass = (estado) => {
+    return `estado-badge estado-${estado}`;
+  };
+
+  const getEstadoTexto = (estado) => {
+    const estadosTexto = {
+      // 3 estados específicos para cliente
+      'registrado': 'Pedido Registrado',
+      'ingresado_laboratorio': 'Pedido Ingresado a Laboratorio', 
+      'en_viaje': 'Pedido en Viaje',
+      // Compatibilidad con estados antiguos
+      'pendiente': 'Pedido Registrado',
+      'en_proceso': 'Pedido Ingresado a Laboratorio',
+      'listo': 'Pedido Ingresado a Laboratorio',
+      'enviado': 'Pedido en Viaje',
+      'entregado': 'Pedido en Viaje'
+    };
+    return estadosTexto[estado] || estado;
+  };
+
+  // Función mejorada para formatear fechas
+  const formatDate = (date) => {
+    if (!date) return '';
+    
+    try {
+      // Si es un Timestamp de Firestore
+      if (date && typeof date.toDate === 'function') {
+        return date.toDate().toLocaleDateString('es-AR');
+      }
+      
+      // Si es un objeto con seconds (Firestore Timestamp serializado)
+      if (date && typeof date === 'object' && date.seconds) {
+        return new Date(date.seconds * 1000).toLocaleDateString('es-AR');
+      }
+      
+      // Si es una fecha normal o string
+      const dateObj = new Date(date);
+      if (isNaN(dateObj.getTime())) {
+        return '';
+      }
+      
+      return dateObj.toLocaleDateString('es-AR');
+    } catch (error) {
+      console.error('Error formateando fecha:', error, date);
+      return '';
+    }
+  };
+
+  return (
+    <>
+    <ConnectivityStatus />
+    <SyncNotification />
+    <div className="dashboard">
+      <div className="dashboard-header">
+        <div className="dashboard-title">
+          <img src="/logo-web.jpg" alt="GPDAN" />
+          <div>
+            <h1>Panel Cliente</h1>
+            <p>GPDAN Argentina - Sistema de Pedidos</p>
+          </div>
+        </div>
+        <div className="user-info">
+          <span>Bienvenido, {user?.username || 'Usuario'}</span>
+          <button onClick={onLogout} className="logout-btn">Cerrar Sesión</button>
+        </div>
+      </div>
+
+      <div className="dashboard-content">
+        <div className="sidebar">
+          <h3>Acciones</h3>
+          <button 
+            className="btn btn-primary" 
+            onClick={() => setShowForm(!showForm)}
+            style={{marginBottom: '1rem'}}
+          >
+            {showForm ? 'Cancelar' : 'Nuevo Pedido'}
+          </button>
+          <button
+            className="btn btn-secondary"
+            onClick={toggleAutoRepetir}
+            style={{ marginBottom: '1rem' }}
+          >
+            {autoRepetir ? '🔁 Auto-repetición ON' : '🔁 Auto-repetición OFF'}
+          </button>
+          
+          <div className="stats-grid">
+            <div className="stat-card">
+              <div className="stat-number">
+                {pedidos.filter(p => ['registrado', 'pendiente'].includes(p.estado)).length}
+              </div>
+              <div className="stat-label">Pedidos Registrados</div>
+              <div className="stat-description">Creados pero aún no ingresados al laboratorio</div>
+            </div>
+            <div className="stat-card">
+              <div className="stat-number">
+                {pedidos.filter(p => ['en_proceso', 'listo', 'ingresado_laboratorio'].includes(p.estado)).length}
+              </div>
+              <div className="stat-label">Ingresados a Laboratorio</div>
+              <div className="stat-description">Recibidos y procesándose en laboratorio</div>
+            </div>
+            <div className="stat-card">
+              <div className="stat-number">
+                {pedidos.filter(p => ['en_viaje', 'enviado', 'entregado'].includes(p.estado)).length}
+              </div>
+              <div className="stat-label">Pedidos en Viaje</div>
+              <div className="stat-description">Terminados y enviados hacia destino</div>
+            </div>
+          </div>
+
+          <div style={{ marginTop: '2rem' }}>
+            <h3>📱 Notificaciones</h3>
+            {notificationsEnabled ? (
+              <div className="notification-status-enabled">
+                <div className="status-icon">✅</div>
+                <div className="status-text">
+                  <strong>Notificaciones Habilitadas</strong>
+                  <p style={{ fontSize: '0.8rem', color: '#28a745', margin: '0.5rem 0' }}>
+                    Recibirás recordatorios automáticos todos los días.
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <>
+                <button
+                  className="btn btn-warning"
+                  onClick={() => setShowNotificationSetup(true)}
+                  style={{ width: '100%', marginBottom: '0.5rem' }}
+                >
+                  🔔 Habilitar Notificaciones
+                </button>
+                <p style={{ fontSize: '0.8rem', color: '#856404', margin: '0.5rem 0' }}>
+                  📱 Habilita notificaciones para recibir recordatorios en tu celular.
+                </p>
+              </>
+            )}
+          </div>
+        </div>
+
+        <div className="main-content">
+          {message && (
+            <div className={message.includes('Error') ? 'error-message' : 'success-message'}>
+              {message}
+            </div>
+          )}
+
+          {showForm && (
+            <div className="pedido-form">
+              <h3 className="full-width">Nuevo Pedido</h3>
+              
+              {/* Información general del pedido */}
+              <div className="form-group">
+                <label>Fecha de Llegada Deseada:</label>
+                <input
+                  type="date"
+                  value={newPedido.fechaLlegadaDeseada}
+                  onChange={(e) => setNewPedido({...newPedido, fechaLlegadaDeseada: e.target.value})}
+                  required
+                  min={new Date().toISOString().split('T')[0]}
+                />
+              </div>
+
+              <div className="form-group full-width">
+                <label>Observaciones:</label>
+                <textarea
+                  value={newPedido.observaciones}
+                  onChange={(e) => setNewPedido({...newPedido, observaciones: e.target.value})}
+                  rows="3"
+                  placeholder="Observaciones adicionales..."
+                />
+              </div>
+
+              {/* Sección para agregar items */}
+              <div className="items-section">
+                <h4>Agregar Items al Pedido</h4>
+                
+                <div className="form-group full-width">
+                  <label>Seleccionar Raza:</label>
+                  <div className="raza-selector">
+                    {razas.map(raza => (
+                      <div 
+                        key={raza.id}
+                        className={`raza-option ${currentItem.raza === raza.id ? 'selected' : ''}`}
+                        onClick={() => setCurrentItem({...currentItem, raza: raza.id})}
+                      >
+                        <img src={raza.image} alt={raza.name} className="raza-image" />
+                        <div>{raza.name}</div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="form-group">
+                  <label>Cantidad de Dosis:</label>
+                  <input
+                    type="number"
+                    value={currentItem.cantidad}
+                    onChange={(e) => setCurrentItem({...currentItem, cantidad: e.target.value})}
+                    min="1"
+                    placeholder="Ej: 10"
+                  />
+                </div>
+
+                <div className="form-group">
+                  <label>Tipo de Dosis:</label>
+                  <select
+                    value={currentItem.tipoDosis}
+                    onChange={(e) => setCurrentItem({...currentItem, tipoDosis: e.target.value})}
+                  >
+                    <option value="">Seleccionar...</option>
+                    <option value="postcervical">Post-cervical</option>
+                    <option value="tradicional">Tradicional</option>
+                  </select>
+                </div>
+
+                <div className="full-width">
+                  <button 
+                    type="button" 
+                    className="btn btn-primary" 
+                    onClick={agregarItem}
+                  >
+                    ➕ Agregar Item
+                  </button>
+                </div>
+              </div>
+
+              {/* Lista de items agregados */}
+              {newPedido.items.length > 0 && (
+                <div className="items-list">
+                  <h4>Items en el Pedido ({newPedido.items.length})</h4>
+                  {newPedido.items.map(item => (
+                    <div key={item.id} className="item-card">
+                      <div className="item-info">
+                        <span className="item-raza">{item.raza}</span>
+                        <span className="item-cantidad">{item.cantidad} dosis</span>
+                        <span className="item-tipo">{item.tipoDosis}</span>
+                      </div>
+                      <button 
+                        type="button"
+                        className="btn btn-danger btn-sm"
+                        onClick={() => eliminarItem(item.id)}
+                      >
+                        ❌
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div className="full-width pedido-actions">
+                <button 
+                  type="button" 
+                  className="btn btn-success btn-xs" 
+                  disabled={loading || newPedido.items.length === 0}
+                  onClick={handleSubmit}
+                  style={{ padding: '0.4rem 0.8rem', fontSize: '0.85rem' }}
+                >
+                  {loading ? 'Creando...' : '✅ Crear Pedido'}
+                </button>
+                <button 
+                  type="button" 
+                  className="btn btn-secondary btn-xs" 
+                  onClick={() => {
+                    setShowForm(false);
+                    setNewPedido({
+                      fechaLlegadaDeseada: '',
+                      observaciones: '',
+                      items: []
+                    });
+                    setCurrentItem({
+                      raza: '',
+                      cantidad: '',
+                      tipoDosis: ''
+                    });
+                  }}
+                  style={{ padding: '0.4rem 0.8rem', fontSize: '0.85rem' }}
+                >
+                  ❌ Cancelar
+                </button>
+              </div>
+            </div>
+          )}
+
+          <div className="pedidos-list">
+            <h3>Mis Pedidos</h3>
+            {pedidos.length === 0 ? (
+              <p>No tienes pedidos registrados.</p>
+            ) : (
+              pedidos.map(pedido => (
+                <div key={pedido._id || pedido.id} className="pedido-card">
+                  <div className="pedido-header">
+                    <span className="pedido-numero">{pedido.numeroPedido || 'N/A'}</span>
+                    <span className={getEstadoClass(pedido.estado || 'registrado')}>
+                      {getEstadoTexto(pedido.estado || 'registrado')}
+                    </span>
+                  </div>
+                  
+                  <div className="pedido-details">
+                    <div className="detail-item">
+                      <span className="detail-label">Fecha Pedido:</span> {formatDate(pedido.fechaPedido)}
+                    </div>
+                    <div className="detail-item">
+                      <span className="detail-label">Llegada Deseada:</span> {formatDate(pedido.fechaLlegadaDeseada)}
+                    </div>
+                    
+                    {/* Mostrar items del pedido */}
+                    <div className="detail-item full-width">
+                      <span className="detail-label">Items del Pedido:</span>
+                      {pedido.items && pedido.items.length > 0 ? (
+                        <div className="pedido-items">
+                          {pedido.items.map((item, index) => (
+                            <div key={index} className="pedido-item">
+                              <span className="item-raza">{item.raza}</span>
+                              <span className="item-cantidad">{item.cantidad} dosis</span>
+                              <span className="item-tipo">({item.tipoDosis})</span>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        // Compatibilidad con pedidos antiguos
+                        <div className="pedido-items">
+                          <div className="pedido-item">
+                            <span className="item-raza">{pedido.raza || 'N/A'}</span>
+                            <span className="item-cantidad">{pedido.cantidad || 0} dosis</span>
+                            <span className="item-tipo">({pedido.tipoDosis || 'N/A'})</span>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                    
+                    {pedido.observaciones && (
+                      <div className="detail-item full-width">
+                        <span className="detail-label">Observaciones:</span> {pedido.observaciones}
+                      </div>
+                    )}
+                  </div>
+                  
+                  {/* Mostrar recordatorios de confirmación */}
+                  {pedido.requiereConfirmacion && !pedido.pedidoCerrado && (
+                    <div className="detail-item full-width recordatorio-confirmacion">
+                      <div className="alerta-confirmacion">
+                        <span className="icono-alerta">⚠️</span>
+                        <div className="mensaje-alerta">
+                          <strong>Confirmación Pendiente</strong>
+                          <p>Por favor confirme si ya recibió este pedido. 
+                             {pedido.recordatoriosEnviados?.length > 0 && 
+                              ` (${pedido.recordatoriosEnviados.length} recordatorio${pedido.recordatoriosEnviados.length > 1 ? 's' : ''} enviado${pedido.recordatoriosEnviados.length > 1 ? 's' : ''})`}
+                          </p>
+                          {pedido.recordatoriosEnviados?.includes('5dias') && (
+                            <p style={{ color: '#d32f2f', fontWeight: 'bold' }}>
+                              ⏰ Este pedido se cerrará automáticamente en 2 días si no se confirma
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                  
+                  <div className="pedido-actions">
+                    <button 
+                      className="btn btn-info btn-sm"
+                      onClick={() => verSeguimiento(pedido)}
+                    >
+                      📍 Ver Seguimiento
+                    </button>
+                    
+                    {(pedido.estado === 'entregado' || pedido.estado === 'en_viaje') && !pedido.pedidoCerrado && (
+                      <button 
+                        className={`btn btn-success btn-sm ${pedido.requiereConfirmacion ? 'btn-pulsante' : ''}`}
+                        onClick={() => abrirModalConfirmacion(pedido)}
+                      >
+                        ✅ Confirmar Recepción
+                        {pedido.requiereConfirmacion && <span className="badge-urgente">!</span>}
+                      </button>
+                    )}
+                    
+                    {['registrado', 'pendiente'].includes(pedido.estado) && (
+                      <button 
+                        className="btn btn-danger btn-sm"
+                        onClick={() => eliminarPedido(pedido)}
+                        title="Eliminar pedido (solo disponible antes del procesamiento)"
+                      >
+                        🗑️ Eliminar
+                      </button>
+                    )}
+                    
+                    {pedido.pedidoCerrado && (
+                      <div className="recepcion-confirmada">
+                        <span className="badge badge-success">
+                          ✅ Pedido Recibido {pedido.tieneQuejas ? '(con observaciones)' : ''}
+                        </span>
+                        {pedido.fechaRecepcion && (
+                          <small style={{ display: 'block', color: '#666', marginTop: '0.25rem' }}>
+                            Confirmado el {formatDate(pedido.fechaRecepcion)}
+                          </small>
+                        )}
+                        {pedido.fechaCierreAutomatico && (
+                          <small style={{ display: 'block', color: '#ff9800', marginTop: '0.25rem' }}>
+                            (Cerrado automáticamente)
+                          </small>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Modal de Seguimiento */}
+      {pedidoSeleccionado && timelinePedido && (
+        <div className="modal-overlay">
+          <div className="modal-content seguimiento-modal">
+            <div className="modal-header">
+              <h4>Seguimiento de Pedido {pedidoSeleccionado.numeroPedido}</h4>
+              <button 
+                className="modal-close"
+                onClick={() => {
+                  setPedidoSeleccionado(null);
+                  setTimelinePedido(null);
+                }}
+              >
+                ×
+              </button>
+            </div>
+            
+            <div className="seguimiento-content">
+              <div className="pedido-summary">
+                <div className="summary-item">
+                  <strong>Pedido:</strong> {pedidoSeleccionado.numeroPedido}
+                </div>
+                <div className="summary-item">
+                  <strong>Raza:</strong> {pedidoSeleccionado.raza}
+                </div>
+                <div className="summary-item">
+                  <strong>Cantidad:</strong> {pedidoSeleccionado.cantidad} dosis
+                </div>
+                <div className="summary-item">
+                  <strong>Tipo:</strong> {pedidoSeleccionado.tipoDosis}
+                </div>
+                <div className="summary-item">
+                  <strong>Estado Actual:</strong> 
+                  <span className={getEstadoClass(pedidoSeleccionado.estado)}>
+                    {getEstadoTexto(pedidoSeleccionado.estado)}
+                  </span>
+                </div>
+              </div>
+
+              <div className="timeline-section">
+                <h5>📋 Historial del Pedido</h5>
+                <div className="timeline">
+                  {timelinePedido.timeline && timelinePedido.timeline.map((evento, index) => (
+                    <div key={index} className={`timeline-item ${evento.estado}`}>
+                      <div className="timeline-marker">
+                        <span className="timeline-icon">
+                          {evento.estado === 'creado' ? '📝' :
+                           evento.estado === 'en_proceso' ? '🔬' :
+                           evento.estado === 'listo' ? '✅' :
+                           evento.estado === 'enviado' ? '🚚' :
+                           evento.estado === 'entregado' ? '📦' :
+                           evento.estado === 'recibido' ? '🎉' : '📍'}
+                        </span>
+                      </div>
+                      <div className="timeline-content">
+                        <div className="timeline-title">{evento.mensaje}</div>
+                        <div className="timeline-date">
+                          {formatDate(evento.fecha)}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {timelinePedido.notificaciones && timelinePedido.notificaciones.length > 0 && (
+                <div className="notificaciones-section">
+                  <h5>📧 Comunicaciones del Laboratorio</h5>
+                  <div className="notificaciones-list">
+                    {timelinePedido.notificaciones.map((notif, index) => (
+                      <div key={index} className="notificacion-item">
+                        <div className="notif-header">
+                          <span className="notif-tipo">{notif.tipo === 'cambio_estado' ? '📢' : '💬'}</span>
+                          <span className="notif-fecha">
+                            {formatDate(notif.fecha)}
+                          </span>
+                        </div>
+                        <div className="notif-mensaje">{notif.mensaje}</div>
+                        <div className="notif-footer">
+                          Enviado por: {notif.enviadoPor}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="modal-actions">
+                <button 
+                  className="btn btn-secondary"
+                  onClick={() => {
+                    setPedidoSeleccionado(null);
+                    setTimelinePedido(null);
+                  }}
+                >
+                  Cerrar
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal de Confirmación de Recepción */}
+      {showConfirmacionModal && pedidoAConfirmar && (
+        <div className="modal-overlay">
+          <div className="modal-content confirmacion-modal">
+            <div className="modal-header">
+              <h4>Confirmar Recepción del Pedido</h4>
+              <button 
+                className="modal-close"
+                onClick={() => {
+                  setShowConfirmacionModal(false);
+                  setPedidoAConfirmar(null);
+                  setObservacionesRecepcion('');
+                  setTieneQuejas(false);
+                }}
+              >
+                ×
+              </button>
+            </div>
+            
+            <div className="confirmacion-content">
+              <div className="pedido-info">
+                <h5>Pedido: {pedidoAConfirmar.numeroPedido}</h5>
+                <p><strong>Cliente:</strong> {pedidoAConfirmar.clienteInfo?.empresa || 'Cliente'}</p>
+                
+                {/* Mostrar items del pedido */}
+                <div className="items-recibidos">
+                  <strong>Items recibidos:</strong>
+                  {pedidoAConfirmar.items && pedidoAConfirmar.items.length > 0 ? (
+                    <ul>
+                      {pedidoAConfirmar.items.map((item, index) => (
+                        <li key={index}>
+                          {item.raza} - {item.cantidad} dosis ({item.tipoDosis})
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <ul>
+                      <li>{pedidoAConfirmar.raza} - {pedidoAConfirmar.cantidad} dosis ({pedidoAConfirmar.tipoDosis})</li>
+                    </ul>
+                  )}
+                </div>
+              </div>
+
+              <div className="feedback-section">
+                <div className="form-group">
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={tieneQuejas}
+                      onChange={(e) => setTieneQuejas(e.target.checked)}
+                    />
+                    <span style={{ marginLeft: '8px' }}>Tengo observaciones o quejas sobre este pedido</span>
+                  </label>
+                </div>
+
+                <div className="form-group">
+                  <label>Observaciones sobre la recepción:</label>
+                  <textarea
+                    value={observacionesRecepcion}
+                    onChange={(e) => setObservacionesRecepcion(e.target.value)}
+                    rows="4"
+                    placeholder={tieneQuejas ? 
+                      "Por favor, describa detalladamente cualquier problema encontrado con el pedido..." : 
+                      "Opcional: Comentarios adicionales sobre el pedido recibido..."
+                    }
+                    className={tieneQuejas ? 'required-field' : ''}
+                  />
+                  {tieneQuejas && (
+                    <small className="help-text">
+                      Sus observaciones nos ayudan a mejorar nuestro servicio. Por favor sea específico.
+                    </small>
+                  )}
+                </div>
+              </div>
+
+              <div className="modal-actions">
+                <button 
+                  className="btn btn-success"
+                  onClick={confirmarRecepcion}
+                  disabled={loading || (tieneQuejas && !observacionesRecepcion.trim())}
+                >
+                  {loading ? 'Confirmando...' : '✅ Confirmar Recepción'}
+                </button>
+                <button 
+                  className="btn btn-secondary"
+                  onClick={() => {
+                    setShowConfirmacionModal(false);
+                    setPedidoAConfirmar(null);
+                    setObservacionesRecepcion('');
+                    setTieneQuejas(false);
+                  }}
+                >
+                  Cancelar
+                </button>
+              </div>
+
+              <div className="info-footer">
+                <small>
+                  <strong>Importante:</strong> Una vez confirmada la recepción, el pedido se cerrará definitivamente.
+                  Si no confirma la recepción en 7 días, el pedido se cerrará automáticamente.
+                </small>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal de Recordatorio */}
+      {showRecordatorio && (
+        <div className="modal-overlay recordatorio-overlay">
+          <div className="modal-content recordatorio-modal">
+            <div className="recordatorio-header">
+              <div className="recordatorio-emoji">
+                {getMensajeRecordatorio(recordatorioTipo).emoji}
+              </div>
+              <h3>{getMensajeRecordatorio(recordatorioTipo).titulo}</h3>
+            </div>
+            
+            <div className="recordatorio-content">
+              <p className="recordatorio-mensaje">
+                {getMensajeRecordatorio(recordatorioTipo).mensaje}
+              </p>
+              
+              <div className="recordatorio-info">
+                <div className="info-item">
+                  <strong>📅 Pedidos:</strong> Puedes realizarlos cualquier día
+                </div>
+                <div className="info-item">
+                  <strong>⏰ Procesamiento:</strong> Al día siguiente de ser realizado
+                </div>
+                <div className="info-item">
+                  <strong>🏭 Cronograma:</strong> Según programación del laboratorio
+                </div>
+              </div>
+
+              {pedidos.length > 0 && (
+                <div className="recordatorio-stats">
+                  <h4>📊 Tus estadísticas:</h4>
+                  <div className="stats-recordatorio">
+                    <div className="stat-recordatorio">
+                      <span className="stat-number">{pedidos.length}</span>
+                      <span className="stat-label">Total Pedidos</span>
+                    </div>
+                    <div className="stat-recordatorio">
+                      <span className="stat-number">
+                        {pedidos.filter(p => p.estado === 'registrado').length}
+                      </span>
+                      <span className="stat-label">Registrados</span>
+                    </div>
+                    <div className="stat-recordatorio">
+                      <span className="stat-number">
+                        {pedidos.filter(p => p.estado === 'en_viaje').length}
+                      </span>
+                      <span className="stat-label">En Viaje</span>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="recordatorio-actions">
+              <button
+                className="btn btn-success btn-recordatorio"
+                onClick={() => {
+                  cerrarRecordatorio();
+                  setShowForm(true);
+                }}
+              >
+                🛒 Hacer Pedido Ahora
+              </button>
+              <button
+                className="btn btn-info btn-recordatorio"
+                onClick={() => {
+                  cerrarRecordatorio();
+                  // Programar recordatorio en 2 horas
+                  setTimeout(() => {
+                    const verificacion = verificarRecordatorio();
+                    if (verificacion.mostrar) {
+                      setRecordatorioTipo(verificacion.tipo);
+                      setShowRecordatorio(true);
+                    }
+                  }, 2 * 60 * 60 * 1000);
+                }}
+              >
+                ⏰ Recordar en 2 horas
+              </button>
+              <button
+                className="btn btn-secondary btn-recordatorio"
+                onClick={cerrarRecordatorio}
+              >
+                ❌ No mostrar hoy
+              </button>
+            </div>
+
+            <div className="recordatorio-footer">
+              <small>
+                💡 <strong>Tip:</strong> Planifica tus pedidos con anticipación para asegurar la disponibilidad
+              </small>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal de Configuración de Notificaciones */}
+      {showNotificationSetup && (
+        <div className="modal-overlay">
+          <div className="modal-content notification-setup-modal">
+            <div className="modal-header">
+              <h4>📱 Configurar Notificaciones</h4>
+              <button 
+                className="modal-close"
+                onClick={() => setShowNotificationSetup(false)}
+              >
+                ×
+              </button>
+            </div>
+            
+            <div className="notification-setup-content">
+              <div className="setup-intro">
+                <div className="setup-icon">📱</div>
+                <h3>¡Nunca más olvides hacer tus pedidos!</h3>
+                <p>Habilita las notificaciones para recibir recordatorios automáticos en tu celular los días de pedido.</p>
+              </div>
+
+              <div className="setup-benefits">
+                <h4>✨ Beneficios:</h4>
+                <ul>
+                  <li>📅 Recordatorios automáticos los días Lunes, Martes y Sábado</li>
+                  <li>⏰ Notificaciones en diferentes horarios del día</li>
+                  <li>📱 Funciona incluso cuando no tienes la página abierta</li>
+                  <li>🔔 Sonido y vibración para que no las pierdas</li>
+                  <li>🛒 Acceso directo al formulario de pedidos</li>
+                </ul>
+              </div>
+
+              <div className="setup-instructions">
+                <h4>📋 Instrucciones:</h4>
+                <ol>
+                  <li>Haz clic en "Habilitar Notificaciones"</li>
+                  <li>Tu navegador te pedirá permiso - selecciona "Permitir"</li>
+                  <li>¡Listo! Recibirás recordatorios automáticamente</li>
+                </ol>
+              </div>
+
+              <div className="setup-compatibility">
+                <h4>📱 Compatibilidad:</h4>
+                <p>Funciona en:</p>
+                <div className="compatibility-list">
+                  <span className="compat-item">✅ Chrome (Android/iOS)</span>
+                  <span className="compat-item">✅ Firefox (Android)</span>
+                  <span className="compat-item">✅ Safari (iOS 16.4+)</span>
+                  <span className="compat-item">✅ Edge (Android)</span>
+                </div>
+              </div>
+
+              <div className="setup-actions">
+                <button
+                  className="btn btn-success btn-large"
+                  onClick={setupNotifications}
+                  disabled={loading}
+                >
+                  {loading ? 'Configurando...' : '🔔 Habilitar Notificaciones'}
+                </button>
+                <button
+                  className="btn btn-secondary"
+                  onClick={() => setShowNotificationSetup(false)}
+                >
+                  Ahora No
+                </button>
+              </div>
+
+              <div className="setup-privacy">
+                <small>
+                  🔒 <strong>Privacidad:</strong> Solo enviamos recordatorios de pedidos. 
+                  Puedes deshabilitarlas en cualquier momento desde la configuración de tu navegador.
+                </small>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+      
+      {/* Footer con Copyright */}
+      <footer className="dashboard-footer">
+        <div className="footer-content">
+          <p>&copy; 2025 Copyright by <strong>Autolink Solutions SRL</strong> - Todos los derechos reservados</p>
+        </div>
+      </footer>
+    </div>
+    </>
+  );
+};
+
+export default ClienteDashboard;
