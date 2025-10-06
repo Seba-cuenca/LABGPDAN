@@ -214,11 +214,26 @@ const LaboratorioDashboard = ({ user, onLogout }) => {
   }, []);
 
   // Restaurar listeners de Firebase (admin/lab ve todos los pedidos)
-  const setupFirebaseListeners = () => {
+  const setupFirebaseListeners = async () => {
+    // Cargar usuarios para filtrar por clientes activos
+    const usuarios = await userService.getUsers();
+    const clientesActivos = usuarios.filter(u => u.role === 'cliente' && !u.eliminado && u.activo !== false).map(u => u.id);
+    
     // Escuchar cambios en pedidos en tiempo real
     const unsubscribe = pedidoService.onPedidosChange(
       (pedidosActualizados) => {
-        setPedidos(pedidosActualizados);
+        // Filtrar: NO mostrar pedidos recibidos ni de clientes eliminados/inactivos
+        const pedidosFiltrados = pedidosActualizados.filter(p => {
+          // No mostrar pedidos ya recibidos (confirmados por cliente)
+          if (p.estado === 'recibido') return false;
+          
+          // No mostrar pedidos de clientes eliminados o inactivos
+          if (p.clienteId && !clientesActivos.includes(p.clienteId)) return false;
+          
+          return true;
+        });
+        
+        setPedidos(pedidosFiltrados);
         setMessage(''); // Limpiar mensajes de error
       },
       null, // No filtrar por usuario (admin/lab ve todos)
