@@ -120,6 +120,8 @@ const Login = ({ onLogin }) => {
           <input
             type="password"
             value={credentials.password}
+            onChange={(e) => setCredentials({ ...credentials, password: e.target.value })}
+            required
             placeholder="Ingrese su contraseña"
           />
         </div>
@@ -127,13 +129,6 @@ const Login = ({ onLogin }) => {
         <button type="submit" className="btn btn-primary" disabled={loading}>
           {loading ? 'Ingresando...' : 'Ingresar'}
         </button>
-
-        <div style={{ marginTop: '1rem', fontSize: '0.9rem', color: '#666' }}>
-          <p><strong>Usuarios de prueba:</strong></p>
-          <p>Operarios: laboratorio1, laboratorio2, laboratorio3, laboratorio4 / lab123</p>
-          <p>Admin: admin / admin123</p>
-          <p>Comercial: comercial / comercial123</p>
-        </div>
       </form>
     </div>
   );
