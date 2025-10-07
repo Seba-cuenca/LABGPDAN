@@ -2288,7 +2288,7 @@ Email: ${remitente}`;
                             title="Cambiar Prioridad"
                           >
                             <option value="baja">Ã°Å¸"µ Baja</option>
-                            <option value="normal">Ã¢Å¡ª Normal</option>
+                            <option value="normal">⚪ Normal</option>
                             <option value="alta">Ã°Å¸Å¸¡ Alta</option>
                             <option value="urgente">Ã°Å¸"´ Urgente</option>
                           </select>
@@ -3734,7 +3734,7 @@ Email: ${remitente}`;
         {/* Tab de GestiÃƒ³n de Animales removido - funcionalidad disponible en sidebar */}
           <div className="animales-section">
             <div className="animales-header">
-              <h3>GestiÃƒ³n de Animales</h3>
+              <h3>Gestión de Animales</h3>
               <div className="animales-actions">
                 <button
                   className="btn btn-primary"

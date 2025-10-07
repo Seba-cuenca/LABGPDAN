@@ -284,6 +284,14 @@ const ClienteDashboard = ({ user, onLogout }) => {
   useEffect(() => {
     if (user?.id) {
       fetchPedidos();
+      
+      // Configurar listener en tiempo real para Firebase
+      const unsubscribe = pedidoService.listenToPedidos(user.id, 'cliente', (pedidos) => {
+        console.log('Pedidos actualizados en tiempo real:', pedidos);
+        setPedidos(pedidos || []);
+      });
+      
+      return () => unsubscribe();
     }
   }, [user?.id]);
 

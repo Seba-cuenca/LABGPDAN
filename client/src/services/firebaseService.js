@@ -406,6 +406,45 @@ export const pedidoService = {
     }
   },
 
+  // Listener en tiempo real para pedidos
+  listenToPedidos(userId, role, callback) {
+    try {
+      let q = collection(db, COLLECTIONS.PEDIDOS);
+      
+      if (role === 'cliente' && userId) {
+        q = query(q, where('clienteId', '==', userId));
+      }
+      
+      return onSnapshot(q, (querySnapshot) => {
+        const pedidos = [];
+        querySnapshot.forEach((doc) => {
+          const data = doc.data();
+          const pedido = {
+            id: doc.id,
+            ...data,
+            createdAt: data.createdAt?.toDate ? data.createdAt.toDate() : data.createdAt,
+            fechaPedido: data.fechaPedido?.toDate ? data.fechaPedido.toDate() : data.fechaPedido,
+            fechaLlegadaDeseada: data.fechaLlegadaDeseada?.toDate ? data.fechaLlegadaDeseada.toDate() : data.fechaLlegadaDeseada,
+            fechaProcesamiento: data.fechaProcesamiento?.toDate ? data.fechaProcesamiento.toDate() : data.fechaProcesamiento
+          };
+          pedidos.push(pedido);
+        });
+        
+        // Ordenar por fecha de creación (más reciente primero)
+        pedidos.sort((a, b) => {
+          const fechaA = a.createdAt?.getTime?.() || 0;
+          const fechaB = b.createdAt?.getTime?.() || 0;
+          return fechaB - fechaA;
+        });
+        
+        callback(pedidos);
+      });
+    } catch (error) {
+      console.error('Error en listener de pedidos:', error);
+      return () => {};
+    }
+  },
+
   // Crear pedido
   async createPedido(pedidoData) {
     try {
