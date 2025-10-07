@@ -1793,7 +1793,7 @@ Email: ${remitente}`;
               className="btn btn-secondary"
               style={{ marginRight: '0.5rem', padding: '0.3rem 0.6rem', fontSize: '0.8rem' }}
             >
-              Ã¢Å¡â„¢Ã¯¸ Perfil
+              ⚙️ Perfil
             </button>
             <button onClick={onLogout} className="logout-btn">Cerrar Sesión</button>
           </div>
@@ -4277,7 +4277,7 @@ Email: ${remitente}`;
         <div className="modal-overlay">
           <div className="modal-content perfil-modal">
             <div className="modal-header">
-              <h4>Ã¢Å¡â„¢Ã¯¸ ConfiguraciÃƒ³n de Perfil</h4>
+              <h4>⚙️ ConfiguraciÃƒ³n de Perfil</h4>
               <button 
                 className="modal-close"
                 onClick={() => setShowPerfilModal(false)}
