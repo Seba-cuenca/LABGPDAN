@@ -72,7 +72,15 @@ const ClienteDashboard = ({ user, onLogout }) => {
   const validarFechaLlegada = (fecha) => {
     if (!fecha) return { ok: false, razon: 'Fecha requerida' };
     
-    const fechaObj = new Date(fecha);
+    // Crear fecha de manera segura para evitar problemas de zona horaria
+    let fechaObj;
+    if (typeof fecha === 'string') {
+      // Si es string, agregar hora local para evitar problemas de UTC
+      fechaObj = new Date(fecha + 'T00:00:00');
+    } else {
+      fechaObj = new Date(fecha);
+    }
+    
     const hoy = new Date();
     const config = getUserConfig();
     
