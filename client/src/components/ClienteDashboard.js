@@ -223,7 +223,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
       }
       
       console.log('Cargando pedidos para usuario:', user.id);
-      const pedidosData = await pedidoService.getPedidosByCliente(user.id);
+      const pedidosData = await pedidoService.getPedidos(user.id, 'cliente');
       console.log('Pedidos cargados:', pedidosData);
       setPedidos(pedidosData || []);
     } catch (error) {
