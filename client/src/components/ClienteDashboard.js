@@ -779,10 +779,22 @@ const ClienteDashboard = ({ user, onLogout }) => {
                 <input
                   type="date"
                   value={newPedido.fechaLlegadaDeseada}
-                  onChange={(e) => setNewPedido({...newPedido, fechaLlegadaDeseada: e.target.value})}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    const val = validarFechaLlegada(v);
+                    setNewPedido({ ...newPedido, fechaLlegadaDeseada: v });
+                    if (!val.ok) {
+                      setMessage(`Fecha no permitida: ${val.razon}`);
+                    } else {
+                      setMessage('');
+                    }
+                  }}
                   required
                   min={new Date().toISOString().split('T')[0]}
                 />
+                <small style={{ color: '#666' }}>
+                  Días habilitados: {(getUserConfig().diasLlegadaActivos || []).join(', ')}. Anticipación mínima: {getUserConfig().anticipacionHoras} hs.
+                </small>
               </div>
 
               <div className="form-group full-width">
@@ -873,15 +885,25 @@ const ClienteDashboard = ({ user, onLogout }) => {
               )}
 
               <div className="full-width pedido-actions">
-                <button 
-                  type="button" 
-                  className="btn btn-success btn-xs" 
-                  disabled={loading || newPedido.items.length === 0}
-                  onClick={handleSubmit}
-                  style={{ padding: '0.4rem 0.8rem', fontSize: '0.85rem' }}
-                >
-                  {loading ? 'Creando...' : 'Crear Pedido'}
-                </button>
+                {(() => {
+                  const vf = validarFechaLlegada(newPedido.fechaLlegadaDeseada);
+                  const motivo = !vf.ok ? vf.razon : (newPedido.items.length === 0 ? 'Agregue al menos un item' : '');
+                  const disabled = loading || newPedido.items.length === 0 || !vf.ok;
+                  return (
+                    <>
+                      <button 
+                        type="button" 
+                        className="btn btn-success btn-xs" 
+                        disabled={disabled}
+                        onClick={handleSubmit}
+                        title={disabled ? `Bloqueado: ${motivo}` : ''}
+                        style={{ padding: '0.4rem 0.8rem', fontSize: '0.85rem' }}
+                      >
+                        {loading ? 'Creando...' : 'Crear Pedido'}
+                      </button>
+                    </>
+                  );
+                })()}
                 
                 <button 
                   type="button" 
