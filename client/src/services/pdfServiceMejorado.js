@@ -158,28 +158,43 @@ export const generateGuiaPedidosDia = async (pedidos, fecha = new Date()) => {
     console.log('Pedido:', numeroPedido, 'fechas disponibles:', {
       fechaLlegadaDeseada: pedido.fechaLlegadaDeseada,
       fechaEntrega: pedido.fechaEntrega,
-      fechaPedido: pedido.fechaPedido
+      fechaPedido: pedido.fechaPedido,
+      tipoLlegada: typeof pedido.fechaLlegadaDeseada,
+      tipoPedido: typeof pedido.fechaPedido
     });
     
-    const fechaEntrega = pedido.fechaLlegadaDeseada ? 
-      (typeof pedido.fechaLlegadaDeseada === 'string' ? 
-        new Date(pedido.fechaLlegadaDeseada).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' }) :
-        (pedido.fechaLlegadaDeseada instanceof Date ? 
-          pedido.fechaLlegadaDeseada.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' }) :
-          'N/A')) : 
-      (pedido.fechaEntrega ? 
-        (typeof pedido.fechaEntrega === 'string' ? 
-          new Date(pedido.fechaEntrega).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' }) :
-          (pedido.fechaEntrega instanceof Date ? 
-            pedido.fechaEntrega.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' }) :
-            'N/A')) :
-        (pedido.fechaPedido ? 
-          (typeof pedido.fechaPedido === 'string' ? 
-            new Date(pedido.fechaPedido).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' }) :
-            (pedido.fechaPedido instanceof Date ? 
-              pedido.fechaPedido.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' }) :
-              'N/A')) :
-          'N/A'));
+    // Función helper para convertir cualquier fecha a string
+    function convertirFecha(fecha) {
+      if (!fecha) return 'N/A';
+      
+      try {
+        let fechaObj;
+        if (typeof fecha === 'string') {
+          fechaObj = new Date(fecha);
+        } else if (fecha instanceof Date) {
+          fechaObj = fecha;
+        } else {
+          return 'N/A';
+        }
+        
+        // Verificar si la fecha es válida
+        if (isNaN(fechaObj.getTime())) {
+          return 'N/A';
+        }
+        
+        return fechaObj.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' });
+      } catch (error) {
+        console.warn(`Error convirtiendo fecha: ${error.message}`);
+        return 'N/A';
+      }
+    }
+
+    // Prioridad: fechaLlegadaDeseada > fechaEntrega > fechaPedido
+    const fechaEntrega = convertirFecha(pedido.fechaLlegadaDeseada) !== 'N/A' ? 
+      convertirFecha(pedido.fechaLlegadaDeseada) :
+      (convertirFecha(pedido.fechaEntrega) !== 'N/A' ? 
+        convertirFecha(pedido.fechaEntrega) :
+        convertirFecha(pedido.fechaPedido));
     
     console.log('Fecha final para PDF:', fechaEntrega);
     
