@@ -177,8 +177,10 @@ const ClienteDashboard = ({ user, onLogout }) => {
     const reglaHoy = cfg.limites?.[hoy];
     if (!reglaHoy) return { puede: true, razon: '' };
 
-    if (compareHHMM(horaActual, reglaHoy.hasta) > 0) {
-      return { puede: false, razon: `Fuera de horario para hoy (${hoy}). LÃƒÂ­mite ${reglaHoy.hasta} hs.` };
+    // Regla de horario informativa (no bloquea) 
+  if (compareHHMM(horaActual, reglaHoy.hasta) > 0) { 
+    return { puede: true, razon: '' }; 
+  }). LÃƒÂ­mite ${reglaHoy.hasta} hs.` };
     }
 
     // Validar anticipaciÃƒÂ³n y dÃƒÂ­as de llegada con fecha seleccionada (si existe)
@@ -452,7 +454,25 @@ const ClienteDashboard = ({ user, onLogout }) => {
     setLoading(true);
     setMessage('');
 
-    // Verificar si se pueden realizar pedidos
+  // Validar fecha seleccionada antes de continuar
+  const vf = validarFechaLlegada(newPedido.fechaLlegadaDeseada);
+  if (!vf.ok) {
+    setMessage('Fecha no permitida: ' + vf.razon);
+    setLoading(false);
+    return;
+  }
+
+  // Si no hay items, intentamos agregar el actual si esta completo
+  if ((newPedido.items || []).length === 0) {
+    const errs = validateCurrentItem();
+    if (errs.length === 0 && currentItem && currentItem.raza && currentItem.cantidad && currentItem.tipoDosis) {
+      agregarItem();
+    } else {
+      setMessage('Agregue al menos un item: seleccione raza, cantidad y tipo de dosis, y presione Agregar Item');
+      setLoading(false);
+      return;
+    }
+  }  // Verificar si se pueden realizar pedidos
     const verificacion = puedeRealizarPedidos();
     if (!verificacion.puede) {
       setMessage(`Ã¢ÂÅ’ ${verificacion.razon} ${getDiasProduccion()}`);
@@ -908,7 +928,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
                 {(() => {
                   const vf = validarFechaLlegada(newPedido.fechaLlegadaDeseada);
                   const motivo = !vf.ok ? vf.razon : (newPedido.items.length === 0 ? 'Agregue al menos un item' : '');
-                  const disabled = loading || newPedido.items.length === 0 || !vf.ok;
+                  const disabled = loading;
                   return (
                     <>
                       <button 
@@ -1493,5 +1513,8 @@ const ClienteDashboard = ({ user, onLogout }) => {
 };
 
 export default ClienteDashboard;
+
+
+
 
 
