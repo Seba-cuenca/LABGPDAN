@@ -1871,7 +1871,7 @@ Email: ${remitente}`;
                     disabled={loading}
                     style={{ width: '100%', marginBottom: '0.5rem' }}
                   >
-                    ðŸ“‹ GuÃ­a de Pedidos del DÃ­a (PDF)
+                    Guía de Pedidos del Día (PDF)
                   </button>
                   <button
                     className="btn btn-success"
@@ -1879,7 +1879,7 @@ Email: ${remitente}`;
                     disabled={loading}
                     style={{ width: '100%', marginBottom: '0.5rem' }}
                   >
-                    ðŸ“Š Exportar Pedidos del DÃ­a (CSV)
+                    Exportar Pedidos del Día (CSV)
                   </button>
                   <p style={{ fontSize: '0.8rem', color: '#666', margin: '0.5rem 0' }}>
                     Genera un PDF con todos los pedidos registrados para imprimir y trabajar en el laboratorio.
@@ -1887,14 +1887,14 @@ Email: ${remitente}`;
                 </div>
 
                 <div style={{ marginTop: '2rem' }}>
-                  <h3>ðŸ· Animales</h3>
+                  <h3>Animales</h3>
                   <button
                     className="btn btn-info"
                     onClick={() => setShowAnimalForm(!showAnimalForm)}
                     disabled={loading}
                     style={{ width: '100%', marginBottom: '0.5rem' }}
                   >
-                    {showAnimalForm ? 'âŒ Cancelar' : 'ðŸ· Agregar Animal'}
+                    {showAnimalForm ? 'Cancelar' : 'Agregar Animal'}
                   </button>
                   <button
                     className="btn btn-warning"
@@ -1902,14 +1902,14 @@ Email: ${remitente}`;
                     disabled={loading}
                     style={{ width: '100%', marginBottom: '0.5rem' }}
                   >
-                    ðŸ”„ Actualizar Datos
+                    Actualizar Datos
                   </button>
                   <button
                     className="btn btn-info"
                     onClick={() => window.open('/qr-scanner', '_blank')}
                     style={{ width: '100%', marginBottom: '0.5rem' }}
                   >
-                    ðŸ“± Scanner QR Extracciones
+                    Scanner QR Extracciones
                   </button>
                   <p style={{ fontSize: '0.8rem', color: '#666', margin: '0.5rem 0' }}>
                     Gestiona animales, genera PDFs con QR y registra extracciones.
@@ -1918,7 +1918,7 @@ Email: ${remitente}`;
 
                 {operadorActivo && (
                   <div style={{ marginTop: '2rem' }}>
-                    <h3>ðŸ‘¤ Operador Activo</h3>
+                    <h3>Operador Activo</h3>
                     <div className="operador-info-card" style={{ 
                       padding: '1rem', 
                       backgroundColor: '#e8f5e8', 
@@ -1934,7 +1934,7 @@ Email: ${remitente}`;
                       onClick={() => setShowOperadorSelector(true)}
                       style={{ width: '100%', marginBottom: '0.5rem' }}
                     >
-                      ðŸ”„ Cambiar Operador
+                      Cambiar Operador
                     </button>
                   </div>
                 )}
@@ -1952,7 +1952,7 @@ Email: ${remitente}`;
                 {/* Formulario para agregar animal */}
                 {showAnimalForm && (
                   <div className="animal-form-container" style={{ marginBottom: '2rem', padding: '1rem', border: '1px solid #ddd', borderRadius: '8px', backgroundColor: '#f9f9f9' }}>
-                    <h4>ðŸ· Agregar Nuevo Animal</h4>
+                    <h4>Agregar Nuevo Animal</h4>
                     <form onSubmit={async (e) => {
                       e.preventDefault();
                       setLoading(true);
@@ -2095,20 +2095,21 @@ Email: ${remitente}`;
                           }}
                           disabled={loading}
                         >
-                          {loading ? 'Procesando...' : 'ðŸ“„ Crear + PDF'}
+                          {loading ? 'Procesando...' : 'Crear + PDF'}
                         </button>
                         <button 
                           type="button" 
                           className="btn btn-secondary"
                           onClick={() => setShowAnimalForm(false)}
                         >
-                          âŒ Cancelar
+                          Cancelar
                         </button>
                       </div>
                     </form>
                   </div>
                 )}
 
+               
                 {pedidosFiltrados.length === 0 ? (
                   <p>No hay pedidos con el filtro seleccionado.</p>
                 ) : (
@@ -2126,9 +2127,9 @@ Email: ${remitente}`;
                           </span>
                           {pedido.prioridad && pedido.prioridad !== 'normal' && (
                             <span className={`prioridad-badge ${pedido.prioridad}`}>
-                              {pedido.prioridad === 'urgente' ? 'ðŸ”´ Urgente' :
-                                pedido.prioridad === 'alta' ? 'ðŸŸ¡ Alta' :
-                                  pedido.prioridad === 'baja' ? 'ðŸ”µ Baja' : 'âšª Normal'}
+                              {pedido.prioridad === 'urgente' ? 'Urgente' :
+                                pedido.prioridad === 'alta' ? 'Alta' :
+                                  pedido.prioridad === 'baja' ? 'Baja' : 'Normal'}
                             </span>
                           )}
                         </div>
@@ -2189,7 +2190,7 @@ Email: ${remitente}`;
                         {pedido.animalId && (
                           <>
                             <div className="detail-section-title" style={{ gridColumn: '1 / -1' }}>
-                              ðŸ· InformaciÃ³n del Animal
+                              Información del Animal
                             </div>
                             <div className="detail-item">
                               <span className="detail-label">ID/Caravana:</span> {pedido.animalId}
@@ -2240,7 +2241,7 @@ Email: ${remitente}`;
                             }}
                             disabled={loading}
                           >
-                            ðŸšš Procesar y Enviar
+                            Procesar y Enviar
                           </button>
                         )}
 
@@ -2253,22 +2254,22 @@ Email: ${remitente}`;
                             )}
                             title="Enviar Email"
                           >
-                            ðŸ“§ Email
+                            Email
                           </button>
                           <button
                             className="btn btn-secondary btn-sm"
                             onClick={() => generarPDF(pedido)}
-                            title="Generar PDF con QR"
-                          >
-                            ðŸ“„ PDF
-                          </button>
+                            title="Generate PDF with QR"
+                        >
+                            Generate PDF
+                        </button>
                           {pedido.animalId && (
                             <button
                               className="btn btn-info btn-sm"
                               onClick={() => generarFichaAnimal(pedido)}
-                              title="Generar Ficha del Animal para Corral"
+                              title="Generar Ficha para Corral"
                             >
-                              ðŸ·ï¸ Ficha
+                              Ficha
                             </button>
                           )}
                           <button
