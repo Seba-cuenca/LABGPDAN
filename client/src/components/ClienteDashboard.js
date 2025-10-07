@@ -844,7 +844,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
                     className="btn btn-primary" 
                     onClick={agregarItem}
                   >
-                    âž• Agregar Item
+                    ➕ Agregar Item
                   </button>
                 </div>
               </div>
@@ -1099,7 +1099,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
                           {evento.estado === 'creado' ? 'ðŸ“' :
                            evento.estado === 'en_proceso' ? 'ðŸ”¬' :
                            evento.estado === 'listo' ? 'âœ…' :
-                           evento.estado === 'enviado' ? 'ðŸšš' :
+                           evento.estado === 'enviado' ? '🚚š' :
                            evento.estado === 'entregado' ? 'ðŸ“¦' :
                            evento.estado === 'recibido' ? 'ðŸŽ‰' : 'ðŸ“'}
                         </span>
