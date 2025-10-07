@@ -1,7 +1,7 @@
-import React, { useState, useEffect } from 'react';
+﻿import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { pedidoService, notificationService, userService } from '../services/firebaseService';
-// Solo Firebase en producciÃ³n
+// Solo Firebase en producciÃƒÂ³n
 import { offlineService } from '../services/offlineService';
 import notificationServicePush from '../services/notificationService';
 import ConnectivityStatus from './ConnectivityStatus';
@@ -29,7 +29,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
     tipoDosis: ''
   });
 
-  // Estados para confirmaciÃ³n de recepciÃ³n
+  // Estados para confirmaciÃƒÂ³n de recepciÃƒÂ³n
   const [showConfirmacionModal, setShowConfirmacionModal] = useState(false);
   const [pedidoAConfirmar, setPedidoAConfirmar] = useState(null);
   const [observacionesRecepcion, setObservacionesRecepcion] = useState('');
@@ -48,8 +48,8 @@ const ClienteDashboard = ({ user, onLogout }) => {
     { id: 'landrace', name: 'Landrace', image: '/landrace.webp' }
   ];
 
-  // Filtrar razas segÃºn configuraciÃ³n del cliente
-  // Filtrar razas según configuración del cliente (PROTEGIDO)
+  // Filtrar razas segÃƒÂºn configuraciÃƒÂ³n del cliente
+  // Filtrar razas segÃºn configuraciÃ³n del cliente (PROTEGIDO)
   const getRazasPermitidasSafe = () => {
     try {
       const userData = localStorage.getItem('user');
@@ -64,7 +64,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
   const razasPermitidas = getRazasPermitidasSafe();
   const razas = todasLasRazas.filter(r => razasPermitidas.includes(r.id));
 
-  // Auto-repeticiÃ³n de pedidos (configurable por cliente)
+  // Auto-repeticiÃƒÂ³n de pedidos (configurable por cliente)
   const [autoRepetir, setAutoRepetir] = useState(() => {
     try {
       return !!getUserConfig().autoRepetir;
@@ -85,28 +85,28 @@ const ClienteDashboard = ({ user, onLogout }) => {
       const actualizado = { ...u, configPedido: nuevoCfg };
       localStorage.setItem('user', JSON.stringify(actualizado));
       setAutoRepetir(nuevo);
-      setMessage(nuevo ? 'ðŸ” Auto-repeticiÃ³n habilitada' : 'ðŸ” Auto-repeticiÃ³n deshabilitada');
+      setMessage(nuevo ? 'Ã°Å¸â€Â Auto-repeticiÃƒÂ³n habilitada' : 'Ã°Å¸â€Â Auto-repeticiÃƒÂ³n deshabilitada');
       setTimeout(() => setMessage(''), 2500);
     } catch (e) {
-      setMessage('Error actualizando auto-repeticiÃ³n: ' + (e.message || ''));
+      setMessage('Error actualizando auto-repeticiÃƒÂ³n: ' + (e.message || ''));
     }
   };
 
   // Stubs de recordatorios/notificaciones para compilar
   const initializeNotifications = () => {
-    // InicializaciÃ³n ya cubierta por setupNotifications/notificationServicePush
+    // InicializaciÃƒÂ³n ya cubierta por setupNotifications/notificationServicePush
     return true;
   };
 
   const verificarRecordatorio = () => {
-    // LÃ³gica mÃ­nima: por defecto no mostrar recordatorio automÃ¡tico
+    // LÃƒÂ³gica mÃƒÂ­nima: por defecto no mostrar recordatorio automÃƒÂ¡tico
     return { mostrar: false, tipo: 'morning' };
   };
 
   const getMensajeRecordatorio = (tipo) => {
-    // Mensaje placeholder segÃºn tipo
+    // Mensaje placeholder segÃƒÂºn tipo
     const map = {
-      morning: 'Recordatorio de pedido (maÃ±ana) disponible.',
+      morning: 'Recordatorio de pedido (maÃƒÂ±ana) disponible.',
       afternoon: 'Recordatorio de pedido (tarde) disponible.',
       evening: 'Recordatorio de pedido (noche) disponible.'
     };
@@ -120,7 +120,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
     try { localStorage.setItem('ultimoRecordatorio', ts); } catch {}
   };
 
-  // ValidaciÃ³n de horarios segÃºn configuraciÃ³n del cliente
+  // ValidaciÃƒÂ³n de horarios segÃƒÂºn configuraciÃƒÂ³n del cliente
   const getUserConfig = () => {
     try {
       const userData = localStorage.getItem('user');
@@ -129,7 +129,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
       if (!u || typeof u !== 'object') return getDefaultConfig();
       return u.configPedido || getDefaultConfig();
     } catch (error) {
-      console.error('Error obteniendo configuración de usuario:', error);
+      console.error('Error obteniendo configuraciÃ³n de usuario:', error);
       return getDefaultConfig();
     }
   };
@@ -178,27 +178,47 @@ const ClienteDashboard = ({ user, onLogout }) => {
     if (!reglaHoy) return { puede: true, razon: '' };
 
     if (compareHHMM(horaActual, reglaHoy.hasta) > 0) {
-      return { puede: false, razon: `Fuera de horario para hoy (${hoy}). LÃ­mite ${reglaHoy.hasta} hs.` };
+      return { puede: false, razon: `Fuera de horario para hoy (${hoy}). LÃƒÂ­mite ${reglaHoy.hasta} hs.` };
     }
 
-    // Validar anticipaciÃ³n y dÃ­as de llegada con fecha seleccionada (si existe)
+    // Validar anticipaciÃƒÂ³n y dÃƒÂ­as de llegada con fecha seleccionada (si existe)
     if (newPedido?.fechaLlegadaDeseada) {
       const llegada = new Date(newPedido.fechaLlegadaDeseada);
       const diffHoras = (llegada.getTime() - ahora.getTime()) / (1000 * 60 * 60);
       if (diffHoras < cfg.anticipacionHoras) {
-        return { puede: false, razon: `Se requieren ${cfg.anticipacionHoras} hs de anticipaciÃ³n.` };
+        return { puede: false, razon: `Se requieren ${cfg.anticipacionHoras} hs de anticipaciÃƒÂ³n.` };
       }
       const diaLlegada = getDayKey(llegada);
       if (Array.isArray(cfg.diasLlegadaActivos) && !cfg.diasLlegadaActivos.includes(diaLlegada)) {
-        return { puede: false, razon: `El dÃ­a de llegada (${diaLlegada}) no estÃ¡ habilitado para este cliente.` };
+        return { puede: false, razon: `El dÃƒÂ­a de llegada (${diaLlegada}) no estÃƒÂ¡ habilitado para este cliente.` };
       }
     }
 
     return { puede: true, razon: '' };
   };
+  // Validar fecha de llegada segun configuracion del cliente
+  const validarFechaLlegada = (fechaStr) => {
+    try {
+      const cfg = getUserConfig();
+      if (!fechaStr) return { ok: false, razon: 'Seleccione una fecha de llegada' };
+      const ahora = new Date();
+      const llegada = new Date(fechaStr);
+      const diffHoras = (llegada.getTime() - ahora.getTime()) / (1000 * 60 * 60);
+      if (diffHoras < cfg.anticipacionHoras) {
+        return { ok: false, razon: Se requieren  hs de anticipacion };
+      }
+      const diaLlegada = getDayKey(llegada);
+      if (Array.isArray(cfg.diasLlegadaActivos) && !cfg.diasLlegadaActivos.includes(diaLlegada)) {
+        return { ok: false, razon: El dia  no esta habilitado };
+      }
+      return { ok: true, razon: '' };
+    } catch (e) {
+      return { ok: true, razon: '' };
+    }
+  };
 
   const getDiasProduccion = () => {
-    return 'Laboratorio produce todos los dÃ­as con 24hs de anticipaciÃ³n (configurable por cliente).';
+    return 'Laboratorio produce todos los dÃƒÂ­as con 24hs de anticipaciÃƒÂ³n (configurable por cliente).';
   };
 
   // Configurar notificaciones
@@ -209,29 +229,29 @@ const ClienteDashboard = ({ user, onLogout }) => {
       setShowNotificationSetup(false);
       
       if (success) {
-        setMessage('âœ… Notificaciones habilitadas correctamente');
-        // Mostrar notificaciÃ³n de prueba
+        setMessage('Ã¢Å“â€¦ Notificaciones habilitadas correctamente');
+        // Mostrar notificaciÃƒÂ³n de prueba
         notificationServicePush.showTestNotification();
       } else {
-        setMessage('âŒ No se pudieron habilitar las notificaciones');
+        setMessage('Ã¢ÂÅ’ No se pudieron habilitar las notificaciones');
       }
     } catch (error) {
       setMessage('Error configurando notificaciones: ' + error.message);
     }
   };
 
-  // Enviar notificaciÃ³n de prueba
+  // Enviar notificaciÃƒÂ³n de prueba
   const sendTestNotification = () => {
     if (notificationsEnabled) {
       notificationServicePush.showOrderReminder('morning');
-      setMessage('ðŸ“± NotificaciÃ³n de prueba enviada');
+      setMessage('Ã°Å¸â€œÂ± NotificaciÃƒÂ³n de prueba enviada');
     } else {
-      setMessage('âŒ Las notificaciones no estÃ¡n habilitadas');
+      setMessage('Ã¢ÂÅ’ Las notificaciones no estÃƒÂ¡n habilitadas');
     }
   };
 
   useEffect(() => {
-    // Usar Firebase siempre en producciÃ³n
+    // Usar Firebase siempre en producciÃƒÂ³n
     setUseFirebase(true);
     
     // Usar Firebase siempre
@@ -253,7 +273,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
       setShowRecordatorio(true);
     }
 
-    // Configurar verificaciÃ³n periÃ³dica cada 30 minutos
+    // Configurar verificaciÃƒÂ³n periÃƒÂ³dica cada 30 minutos
     const intervaloRecordatorio = setInterval(() => {
       const verificacion = verificarRecordatorio();
       if (verificacion.mostrar) {
@@ -262,12 +282,12 @@ const ClienteDashboard = ({ user, onLogout }) => {
       }
     }, 30 * 60 * 1000); // 30 minutos
 
-    // Listeners para sincronizaciÃ³n offline
+    // Listeners para sincronizaciÃƒÂ³n offline
     const handleSyncSuccess = (event) => {
       const { action } = event.detail;
-      console.log('ðŸ”„ SincronizaciÃ³n exitosa, actualizando datos...', action.type);
+      console.log('Ã°Å¸â€â€ž SincronizaciÃƒÂ³n exitosa, actualizando datos...', action.type);
       
-      // Refrescar pedidos si se sincronizÃ³ una acciÃ³n relacionada
+      // Refrescar pedidos si se sincronizÃƒÂ³ una acciÃƒÂ³n relacionada
       if (['CREATE_PEDIDO', 'UPDATE_PEDIDO', 'CHANGE_ESTADO'].includes(action.type)) {
         fetchPedidos();
       }
@@ -276,7 +296,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
     const handleSyncComplete = (event) => {
       const { successful, failed } = event.detail;
       if (successful > 0) {
-        setMessage(`âœ… ${successful} acciones sincronizadas exitosamente`);
+        setMessage(`Ã¢Å“â€¦ ${successful} acciones sincronizadas exitosamente`);
         setTimeout(() => setMessage(''), 3000);
       }
     };
@@ -300,7 +320,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
   const setupFirebaseListeners = () => {
     const user = JSON.parse(localStorage.getItem('user'));
     if (!user || !user.id) {
-      console.error('Usuario no vÃ¡lido:', user);
+      console.error('Usuario no vÃƒÂ¡lido:', user);
       return;
     }
 
@@ -327,7 +347,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
     try {
       const user = JSON.parse(localStorage.getItem('user'));
       if (!user || !user.id) {
-        console.error('Usuario no vÃ¡lido para fetch:', user);
+        console.error('Usuario no vÃƒÂ¡lido para fetch:', user);
         setPedidos([]);
         return;
       }
@@ -340,7 +360,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
     } catch (error) {
       setMessage('Error al cargar pedidos');
       console.error('Error:', error);
-      setPedidos([]); // Fallback a array vacÃ­o
+      setPedidos([]); // Fallback a array vacÃƒÂ­o
     }
   };
 
@@ -357,7 +377,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
     const errors = [];
     
     if (!currentItem.raza) errors.push('Debe seleccionar una raza');
-    if (!currentItem.cantidad || currentItem.cantidad <= 0) errors.push('Debe especificar una cantidad vÃ¡lida');
+    if (!currentItem.cantidad || currentItem.cantidad <= 0) errors.push('Debe especificar una cantidad vÃƒÂ¡lida');
     if (!currentItem.tipoDosis) errors.push('Debe seleccionar el tipo de dosis');
     
     return errors;
@@ -399,7 +419,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
     }));
   };
 
-  // FunciÃ³n para limpiar datos y evitar campos undefined
+  // FunciÃƒÂ³n para limpiar datos y evitar campos undefined
   const cleanData = (obj) => {
     if (obj === null || obj === undefined) return null;
     
@@ -435,7 +455,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
     // Verificar si se pueden realizar pedidos
     const verificacion = puedeRealizarPedidos();
     if (!verificacion.puede) {
-      setMessage(`âŒ ${verificacion.razon} ${getDiasProduccion()}`);
+      setMessage(`Ã¢ÂÅ’ ${verificacion.razon} ${getDiasProduccion()}`);
       setLoading(false);
       return;
     }
@@ -453,14 +473,14 @@ const ClienteDashboard = ({ user, onLogout }) => {
       const user = JSON.parse(localStorage.getItem('user'));
       
       if (!user || !user.id) {
-        throw new Error('Usuario no vÃ¡lido');
+        throw new Error('Usuario no vÃƒÂ¡lido');
       }
 
-      // Calcular fecha de procesamiento (dÃ­a siguiente)
+      // Calcular fecha de procesamiento (dÃƒÂ­a siguiente)
       const fechaActual = new Date();
       const fechaProcesamiento = new Date(fechaActual);
       fechaProcesamiento.setDate(fechaActual.getDate() + 1);
-      fechaProcesamiento.setHours(0, 0, 0, 0); // Inicio del dÃ­a siguiente
+      fechaProcesamiento.setHours(0, 0, 0, 0); // Inicio del dÃƒÂ­a siguiente
 
       // Preparar datos del pedido asegurando que no haya campos undefined
       const pedidoData = {
@@ -469,7 +489,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
         items: newPedido.items || [],
         clienteId: user.id || '',
         fechaProcesamiento: fechaProcesamiento, // Nueva fecha para visibilidad en laboratorio
-        visibleEnLaboratorio: false, // Se harÃ¡ visible al dÃ­a siguiente
+        visibleEnLaboratorio: false, // Se harÃƒÂ¡ visible al dÃƒÂ­a siguiente
         clienteInfo: {
           username: user.username || '',
           empresa: user.razonSocial || user.nombreFantasia || user.username || 'Cliente',
@@ -494,7 +514,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
           console.warn('No se pudo cambiar el estado a en_proceso inmediatamente:', e?.message);
           setMessage('Pedido creado exitosamente (estado: pendiente)');
         }
-        // Si auto-repeticiÃ³n estÃ¡ habilitada, guardar plantilla en el usuario
+        // Si auto-repeticiÃƒÂ³n estÃƒÂ¡ habilitada, guardar plantilla en el usuario
         try {
           if (autoRepetir) {
             const cfg = getUserConfig();
@@ -507,7 +527,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
                 fechaLlegadaDeseada: newPedido.fechaLlegadaDeseada || '',
                 diaLlegada: newPedido.fechaLlegadaDeseada ? getDayKey(new Date(newPedido.fechaLlegadaDeseada)) : null
               },
-              // Marcar Ãºltima generaciÃ³n para referencia
+              // Marcar ÃƒÂºltima generaciÃƒÂ³n para referencia
               ultimaAutoRepeticion: new Date().toISOString()
             };
             await userService.updateUser(user.id, { configPedido: nuevaCfg });
@@ -515,7 +535,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
             localStorage.setItem('user', JSON.stringify({ ...uLocal, configPedido: nuevaCfg }));
           }
         } catch (e2) {
-          console.warn('No se pudo guardar plantilla de auto-repeticiÃ³n:', e2?.message);
+          console.warn('No se pudo guardar plantilla de auto-repeticiÃƒÂ³n:', e2?.message);
         }
       }
       // Reiniciar formulario de pedido
@@ -531,7 +551,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
       });
       setShowForm(false);
       
-      // Solo refrescar si no estamos usando Firebase (que se actualiza automÃ¡ticamente)
+      // Solo refrescar si no estamos usando Firebase (que se actualiza automÃƒÂ¡ticamente)
       if (!useFirebase) {
         fetchPedidos();
       }
@@ -555,7 +575,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
     
     setLoading(true);
     try {
-      // Actualizar el pedido con la confirmaciÃ³n de recepciÃ³n
+      // Actualizar el pedido con la confirmaciÃƒÂ³n de recepciÃƒÂ³n
       const updates = {
         estado: 'recibido',
         fechaRecepcion: new Date(),
@@ -566,15 +586,15 @@ const ClienteDashboard = ({ user, onLogout }) => {
 
       await pedidoService.updatePedido(pedidoAConfirmar.id, updates);
       
-      setMessage('RecepciÃ³n confirmada exitosamente. Â¡Gracias por su feedback!');
+      setMessage('RecepciÃƒÂ³n confirmada exitosamente. Ã‚Â¡Gracias por su feedback!');
       setShowConfirmacionModal(false);
       setPedidoAConfirmar(null);
       setObservacionesRecepcion('');
       setTieneQuejas(false);
       
     } catch (error) {
-      console.error('Error al confirmar recepciÃ³n:', error);
-      setMessage('Error al confirmar recepciÃ³n: ' + error.message);
+      console.error('Error al confirmar recepciÃƒÂ³n:', error);
+      setMessage('Error al confirmar recepciÃƒÂ³n: ' + error.message);
     } finally {
       setLoading(false);
     }
@@ -583,12 +603,12 @@ const ClienteDashboard = ({ user, onLogout }) => {
   const eliminarPedido = async (pedido) => {
     // Solo permitir eliminar pedidos registrados (no ingresados al laboratorio)
     if (!['registrado', 'pendiente'].includes(pedido.estado)) {
-      setMessage('âŒ Solo se pueden eliminar pedidos registrados. Una vez ingresados al laboratorio, solo el admin puede eliminarlos.');
+      setMessage('Ã¢ÂÅ’ Solo se pueden eliminar pedidos registrados. Una vez ingresados al laboratorio, solo el admin puede eliminarlos.');
       return;
     }
 
     const confirmacion = window.confirm(
-      `Â¿EstÃ¡ seguro que desea eliminar el pedido ${pedido.numeroPedido}?\n\nEsta acciÃ³n no se puede deshacer.`
+      `Ã‚Â¿EstÃƒÂ¡ seguro que desea eliminar el pedido ${pedido.numeroPedido}?\n\nEsta acciÃƒÂ³n no se puede deshacer.`
     );
 
     if (!confirmacion) return;
@@ -596,15 +616,15 @@ const ClienteDashboard = ({ user, onLogout }) => {
     setLoading(true);
     try {
       await pedidoService.deletePedido(pedido.id || pedido._id);
-      setMessage('âœ… Pedido eliminado exitosamente');
+      setMessage('Ã¢Å“â€¦ Pedido eliminado exitosamente');
       
-      // Refrescar la lista si no estamos usando Firebase (que se actualiza automÃ¡ticamente)
+      // Refrescar la lista si no estamos usando Firebase (que se actualiza automÃƒÂ¡ticamente)
       if (!useFirebase) {
         fetchPedidos();
       }
     } catch (error) {
       console.error('Error al eliminar pedido:', error);
-      setMessage('âŒ Error al eliminar pedido: ' + error.message);
+      setMessage('Ã¢ÂÅ’ Error al eliminar pedido: ' + error.message);
     } finally {
       setLoading(false);
     }
@@ -630,7 +650,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
 
   const getEstadoTexto = (estado) => {
     const estadosTexto = {
-      // 3 estados especÃ­ficos para cliente
+      // 3 estados especÃƒÂ­ficos para cliente
       'registrado': 'Pedido Registrado',
       'ingresado_laboratorio': 'Pedido Ingresado a Laboratorio', 
       'en_viaje': 'Pedido en Viaje',
@@ -644,7 +664,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
     return estadosTexto[estado] || estado;
   };
 
-  // FunciÃ³n mejorada para formatear fechas
+  // FunciÃƒÂ³n mejorada para formatear fechas
   const formatDate = (date) => {
     if (!date) return '';
     
@@ -687,7 +707,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
         </div>
         <div className="user-info">
           <span>Bienvenido, {user?.username || 'Usuario'}</span>
-          <button onClick={onLogout} className="logout-btn">Cerrar Sesión</button>
+          <button onClick={onLogout} className="logout-btn">Cerrar SesiÃ³n</button>
         </div>
       </div>
 
@@ -706,7 +726,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
             onClick={toggleAutoRepetir}
             style={{ marginBottom: '1rem' }}
           >
-            {autoRepetir ? 'Auto-repetición ON' : 'Auto-repetición OFF'}
+            {autoRepetir ? 'Auto-repeticiÃ³n ON' : 'Auto-repeticiÃ³n OFF'}
           </button>
           
           <div className="stats-grid">
@@ -715,14 +735,14 @@ const ClienteDashboard = ({ user, onLogout }) => {
                 {pedidos.filter(p => ['registrado', 'pendiente'].includes(p.estado)).length}
               </div>
               <div className="stat-label">Pedidos Registrados</div>
-              <div className="stat-description">Creados pero aÃºn no ingresados al laboratorio</div>
+              <div className="stat-description">Creados pero aÃƒÂºn no ingresados al laboratorio</div>
             </div>
             <div className="stat-card">
               <div className="stat-number">
                 {pedidos.filter(p => ['en_proceso', 'listo', 'ingresado_laboratorio'].includes(p.estado)).length}
               </div>
               <div className="stat-label">Ingresados a Laboratorio</div>
-              <div className="stat-description">Recibidos y procesÃ¡ndose en laboratorio</div>
+              <div className="stat-description">Recibidos y procesÃƒÂ¡ndose en laboratorio</div>
             </div>
             <div className="stat-card">
               <div className="stat-number">
@@ -741,7 +761,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
                 <div className="status-text">
                   <strong>Notificaciones Habilitadas</strong>
                   <p style={{ fontSize: '0.8rem', color: '#28a745', margin: '0.5rem 0' }}>
-                    Recibirás recordatorios automáticos todos los días.
+                    RecibirÃ¡s recordatorios automÃ¡ticos todos los dÃ­as.
                   </p>
                 </div>
               </div>
@@ -773,7 +793,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
             <div className="pedido-form">
               <h3 className="full-width">Nuevo Pedido</h3>
               
-              {/* InformaciÃ³n general del pedido */}
+              {/* InformaciÃƒÂ³n general del pedido */}
               <div className="form-group">
                 <label>Fecha de Llegada Deseada:</label>
                 <input
@@ -793,7 +813,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
                   min={new Date().toISOString().split('T')[0]}
                 />
                 <small style={{ color: '#666' }}>
-                  Días habilitados: {(getUserConfig().diasLlegadaActivos || []).join(', ')}. Anticipación mínima: {getUserConfig().anticipacionHoras} hs.
+                  DÃ­as habilitados: {(getUserConfig().diasLlegadaActivos || []).join(', ')}. AnticipaciÃ³n mÃ­nima: {getUserConfig().anticipacionHoras} hs.
                 </small>
               </div>
 
@@ -807,7 +827,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
                 />
               </div>
 
-              {/* SecciÃ³n para agregar items */}
+              {/* SecciÃƒÂ³n para agregar items */}
               <div className="items-section">
                 <h4>Agregar Items al Pedido</h4>
                 
@@ -856,7 +876,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
                     className="btn btn-primary" 
                     onClick={agregarItem}
                   >
-                    ➕ Agregar Item
+                    âž• Agregar Item
                   </button>
                 </div>
               </div>
@@ -945,7 +965,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
             ) : (
               pedidos
                 .filter(pedido => {
-                  // Filtrar segÃºn vista actual
+                  // Filtrar segÃƒÂºn vista actual
                   const estaCerrado = pedido.pedidoCerrado === true || pedido.estado === 'recibido';
                   return mostrarHistorial ? estaCerrado : !estaCerrado;
                 })
@@ -999,20 +1019,20 @@ const ClienteDashboard = ({ user, onLogout }) => {
                     )}
                   </div>
                   
-                  {/* Mostrar recordatorios de confirmaciÃ³n */}
+                  {/* Mostrar recordatorios de confirmaciÃƒÂ³n */}
                   {pedido.requiereConfirmacion && !pedido.pedidoCerrado && (
                     <div className="detail-item full-width recordatorio-confirmacion">
                       <div className="alerta-confirmacion">
-                        <span className="icono-alerta">âš ï¸</span>
+                        <span className="icono-alerta">Ã¢Å¡Â Ã¯Â¸Â</span>
                         <div className="mensaje-alerta">
-                          <strong>ConfirmaciÃ³n Pendiente</strong>
-                          <p>Por favor confirme si ya recibiÃ³ este pedido. 
+                          <strong>ConfirmaciÃƒÂ³n Pendiente</strong>
+                          <p>Por favor confirme si ya recibiÃƒÂ³ este pedido. 
                              {pedido.recordatoriosEnviados?.length > 0 && 
                               ` (${pedido.recordatoriosEnviados.length} recordatorio${pedido.recordatoriosEnviados.length > 1 ? 's' : ''} enviado${pedido.recordatoriosEnviados.length > 1 ? 's' : ''})`}
                           </p>
                           {pedido.recordatoriosEnviados?.includes('5dias') && (
                             <p style={{ color: '#d32f2f', fontWeight: 'bold' }}>
-                              â° Este pedido se cerrarÃ¡ automÃ¡ticamente en 2 dÃ­as si no se confirma
+                              Ã¢ÂÂ° Este pedido se cerrarÃƒÂ¡ automÃƒÂ¡ticamente en 2 dÃƒÂ­as si no se confirma
                             </p>
                           )}
                         </div>
@@ -1025,7 +1045,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
                       className="btn btn-info btn-sm"
                       onClick={() => verSeguimiento(pedido)}
                     >
-                      ðŸ“ Ver Seguimiento
+                      Ã°Å¸â€œÂ Ver Seguimiento
                     </button>
                     
                     {(pedido.estado === 'entregado' || pedido.estado === 'en_viaje') && !pedido.pedidoCerrado && (
@@ -1033,7 +1053,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
                         className={`btn btn-success btn-sm ${pedido.requiereConfirmacion ? 'btn-pulsante' : ''}`}
                         onClick={() => abrirModalConfirmacion(pedido)}
                       >
-                        âœ… Confirmar RecepciÃ³n
+                        Ã¢Å“â€¦ Confirmar RecepciÃƒÂ³n
                         {pedido.requiereConfirmacion && <span className="badge-urgente">!</span>}
                       </button>
                     )}
@@ -1044,14 +1064,14 @@ const ClienteDashboard = ({ user, onLogout }) => {
                         onClick={() => eliminarPedido(pedido)}
                         title="Eliminar pedido (solo disponible antes del procesamiento)"
                       >
-                        ðŸ—‘ï¸ Eliminar
+                        Ã°Å¸â€”â€˜Ã¯Â¸Â Eliminar
                       </button>
                     )}
                     
                     {pedido.pedidoCerrado && (
                       <div className="recepcion-confirmada">
                         <span className="badge badge-success">
-                          âœ… Pedido Recibido {pedido.tieneQuejas ? '(con observaciones)' : ''}
+                          Ã¢Å“â€¦ Pedido Recibido {pedido.tieneQuejas ? '(con observaciones)' : ''}
                         </span>
                         {pedido.fechaRecepcion && (
                           <small style={{ display: 'block', color: '#666', marginTop: '0.25rem' }}>
@@ -1060,7 +1080,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
                         )}
                         {pedido.fechaCierreAutomatico && (
                           <small style={{ display: 'block', color: '#ff9800', marginTop: '0.25rem' }}>
-                            (Cerrado automÃ¡ticamente)
+                            (Cerrado automÃƒÂ¡ticamente)
                           </small>
                         )}
                       </div>
@@ -1086,7 +1106,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
                   setTimelinePedido(null);
                 }}
               >
-                Ã—
+                Ãƒâ€”
               </button>
             </div>
             
@@ -1113,18 +1133,18 @@ const ClienteDashboard = ({ user, onLogout }) => {
               </div>
 
               <div className="timeline-section">
-                <h5>ðŸ“‹ Historial del Pedido</h5>
+                <h5>Ã°Å¸â€œâ€¹ Historial del Pedido</h5>
                 <div className="timeline">
                   {timelinePedido.timeline && timelinePedido.timeline.map((evento, index) => (
                     <div key={index} className={`timeline-item ${evento.estado}`}>
                       <div className="timeline-marker">
                         <span className="timeline-icon">
-                          {evento.estado === 'creado' ? 'ðŸ“' :
-                           evento.estado === 'en_proceso' ? 'ðŸ”¬' :
-                           evento.estado === 'listo' ? 'âœ…' :
-                           evento.estado === 'enviado' ? '🚚š' :
-                           evento.estado === 'entregado' ? 'ðŸ“¦' :
-                           evento.estado === 'recibido' ? 'ðŸŽ‰' : 'ðŸ“'}
+                          {evento.estado === 'creado' ? 'Ã°Å¸â€œÂ' :
+                           evento.estado === 'en_proceso' ? 'Ã°Å¸â€Â¬' :
+                           evento.estado === 'listo' ? 'Ã¢Å“â€¦' :
+                           evento.estado === 'enviado' ? 'ðŸššÅ¡' :
+                           evento.estado === 'entregado' ? 'Ã°Å¸â€œÂ¦' :
+                           evento.estado === 'recibido' ? 'Ã°Å¸Å½â€°' : 'Ã°Å¸â€œÂ'}
                         </span>
                       </div>
                       <div className="timeline-content">
@@ -1140,12 +1160,12 @@ const ClienteDashboard = ({ user, onLogout }) => {
 
               {timelinePedido.notificaciones && timelinePedido.notificaciones.length > 0 && (
                 <div className="notificaciones-section">
-                  <h5>ðŸ“§ Comunicaciones del Laboratorio</h5>
+                  <h5>Ã°Å¸â€œÂ§ Comunicaciones del Laboratorio</h5>
                   <div className="notificaciones-list">
                     {timelinePedido.notificaciones.map((notif, index) => (
                       <div key={index} className="notificacion-item">
                         <div className="notif-header">
-                          <span className="notif-tipo">{notif.tipo === 'cambio_estado' ? 'ðŸ“¢' : 'ðŸ’¬'}</span>
+                          <span className="notif-tipo">{notif.tipo === 'cambio_estado' ? 'Ã°Å¸â€œÂ¢' : 'Ã°Å¸â€™Â¬'}</span>
                           <span className="notif-fecha">
                             {formatDate(notif.fecha)}
                           </span>
@@ -1176,12 +1196,12 @@ const ClienteDashboard = ({ user, onLogout }) => {
         </div>
       )}
 
-      {/* Modal de ConfirmaciÃ³n de RecepciÃ³n */}
+      {/* Modal de ConfirmaciÃƒÂ³n de RecepciÃƒÂ³n */}
       {showConfirmacionModal && pedidoAConfirmar && (
         <div className="modal-overlay">
           <div className="modal-content confirmacion-modal">
             <div className="modal-header">
-              <h4>Confirmar RecepciÃ³n del Pedido</h4>
+              <h4>Confirmar RecepciÃƒÂ³n del Pedido</h4>
               <button 
                 className="modal-close"
                 onClick={() => {
@@ -1191,7 +1211,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
                   setTieneQuejas(false);
                 }}
               >
-                Ã—
+                Ãƒâ€”
               </button>
             </div>
             
@@ -1232,7 +1252,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
                 </div>
 
                 <div className="form-group">
-                  <label>Observaciones sobre la recepciÃ³n:</label>
+                  <label>Observaciones sobre la recepciÃƒÂ³n:</label>
                   <textarea
                     value={observacionesRecepcion}
                     onChange={(e) => setObservacionesRecepcion(e.target.value)}
@@ -1245,7 +1265,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
                   />
                   {tieneQuejas && (
                     <small className="help-text">
-                      Sus observaciones nos ayudan a mejorar nuestro servicio. Por favor sea especÃ­fico.
+                      Sus observaciones nos ayudan a mejorar nuestro servicio. Por favor sea especÃƒÂ­fico.
                     </small>
                   )}
                 </div>
@@ -1257,7 +1277,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
                   onClick={confirmarRecepcion}
                   disabled={loading || (tieneQuejas && !observacionesRecepcion.trim())}
                 >
-                  {loading ? 'Confirmando...' : 'âœ… Confirmar RecepciÃ³n'}
+                  {loading ? 'Confirmando...' : 'Ã¢Å“â€¦ Confirmar RecepciÃƒÂ³n'}
                 </button>
                 <button 
                   className="btn btn-secondary"
@@ -1274,8 +1294,8 @@ const ClienteDashboard = ({ user, onLogout }) => {
 
               <div className="info-footer">
                 <small>
-                  <strong>Importante:</strong> Una vez confirmada la recepciÃ³n, el pedido se cerrarÃ¡ definitivamente.
-                  Si no confirma la recepciÃ³n en 7 dÃ­as, el pedido se cerrarÃ¡ automÃ¡ticamente.
+                  <strong>Importante:</strong> Una vez confirmada la recepciÃƒÂ³n, el pedido se cerrarÃƒÂ¡ definitivamente.
+                  Si no confirma la recepciÃƒÂ³n en 7 dÃƒÂ­as, el pedido se cerrarÃƒÂ¡ automÃƒÂ¡ticamente.
                 </small>
               </div>
             </div>
@@ -1301,19 +1321,19 @@ const ClienteDashboard = ({ user, onLogout }) => {
               
               <div className="recordatorio-info">
                 <div className="info-item">
-                  <strong>ðŸ“… Pedidos:</strong> Puedes realizarlos cualquier dÃ­a
+                  <strong>Ã°Å¸â€œâ€¦ Pedidos:</strong> Puedes realizarlos cualquier dÃƒÂ­a
                 </div>
                 <div className="info-item">
-                  <strong>â° Procesamiento:</strong> Al dÃ­a siguiente de ser realizado
+                  <strong>Ã¢ÂÂ° Procesamiento:</strong> Al dÃƒÂ­a siguiente de ser realizado
                 </div>
                 <div className="info-item">
-                  <strong>ðŸ­ Cronograma:</strong> SegÃºn programaciÃ³n del laboratorio
+                  <strong>Ã°Å¸ÂÂ­ Cronograma:</strong> SegÃƒÂºn programaciÃƒÂ³n del laboratorio
                 </div>
               </div>
 
               {pedidos.length > 0 && (
                 <div className="recordatorio-stats">
-                  <h4>ðŸ“Š Tus estadÃ­sticas:</h4>
+                  <h4>Ã°Å¸â€œÅ  Tus estadÃƒÂ­sticas:</h4>
                   <div className="stats-recordatorio">
                     <div className="stat-recordatorio">
                       <span className="stat-number">{pedidos.length}</span>
@@ -1344,7 +1364,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
                   setShowForm(true);
                 }}
               >
-                ðŸ›’ Hacer Pedido Ahora
+                Ã°Å¸â€ºâ€™ Hacer Pedido Ahora
               </button>
               <button
                 className="btn btn-info btn-recordatorio"
@@ -1360,74 +1380,74 @@ const ClienteDashboard = ({ user, onLogout }) => {
                   }, 2 * 60 * 60 * 1000);
                 }}
               >
-                â° Recordar en 2 horas
+                Ã¢ÂÂ° Recordar en 2 horas
               </button>
               <button
                 className="btn btn-secondary btn-recordatorio"
                 onClick={cerrarRecordatorio}
               >
-                âŒ No mostrar hoy
+                Ã¢ÂÅ’ No mostrar hoy
               </button>
             </div>
 
             <div className="recordatorio-footer">
               <small>
-                ðŸ’¡ <strong>Tip:</strong> Planifica tus pedidos con anticipaciÃ³n para asegurar la disponibilidad
+                Ã°Å¸â€™Â¡ <strong>Tip:</strong> Planifica tus pedidos con anticipaciÃƒÂ³n para asegurar la disponibilidad
               </small>
             </div>
           </div>
         </div>
       )}
 
-      {/* Modal de ConfiguraciÃ³n de Notificaciones */}
+      {/* Modal de ConfiguraciÃƒÂ³n de Notificaciones */}
       {showNotificationSetup && (
         <div className="modal-overlay">
           <div className="modal-content notification-setup-modal">
             <div className="modal-header">
-              <h4>ðŸ“± Configurar Notificaciones</h4>
+              <h4>Ã°Å¸â€œÂ± Configurar Notificaciones</h4>
               <button 
                 className="modal-close"
                 onClick={() => setShowNotificationSetup(false)}
               >
-                Ã—
+                Ãƒâ€”
               </button>
             </div>
             
             <div className="notification-setup-content">
               <div className="setup-intro">
-                <div className="setup-icon">ðŸ“±</div>
-                <h3>Â¡Nunca mÃ¡s olvides hacer tus pedidos!</h3>
-                <p>Habilita las notificaciones para recibir recordatorios automÃ¡ticos en tu celular los dÃ­as de pedido.</p>
+                <div className="setup-icon">Ã°Å¸â€œÂ±</div>
+                <h3>Ã‚Â¡Nunca mÃƒÂ¡s olvides hacer tus pedidos!</h3>
+                <p>Habilita las notificaciones para recibir recordatorios automÃƒÂ¡ticos en tu celular los dÃƒÂ­as de pedido.</p>
               </div>
 
               <div className="setup-benefits">
-                <h4>âœ¨ Beneficios:</h4>
+                <h4>Ã¢Å“Â¨ Beneficios:</h4>
                 <ul>
-                  <li>ðŸ“… Recordatorios automÃ¡ticos los dÃ­as Lunes, Martes y SÃ¡bado</li>
-                  <li>â° Notificaciones en diferentes horarios del dÃ­a</li>
-                  <li>ðŸ“± Funciona incluso cuando no tienes la pÃ¡gina abierta</li>
-                  <li>ðŸ”” Sonido y vibraciÃ³n para que no las pierdas</li>
-                  <li>ðŸ›’ Acceso directo al formulario de pedidos</li>
+                  <li>Ã°Å¸â€œâ€¦ Recordatorios automÃƒÂ¡ticos los dÃƒÂ­as Lunes, Martes y SÃƒÂ¡bado</li>
+                  <li>Ã¢ÂÂ° Notificaciones en diferentes horarios del dÃƒÂ­a</li>
+                  <li>Ã°Å¸â€œÂ± Funciona incluso cuando no tienes la pÃƒÂ¡gina abierta</li>
+                  <li>Ã°Å¸â€â€ Sonido y vibraciÃƒÂ³n para que no las pierdas</li>
+                  <li>Ã°Å¸â€ºâ€™ Acceso directo al formulario de pedidos</li>
                 </ul>
               </div>
 
               <div className="setup-instructions">
-                <h4>ðŸ“‹ Instrucciones:</h4>
+                <h4>Ã°Å¸â€œâ€¹ Instrucciones:</h4>
                 <ol>
                   <li>Haz clic en "Habilitar Notificaciones"</li>
-                  <li>Tu navegador te pedirÃ¡ permiso - selecciona "Permitir"</li>
-                  <li>Â¡Listo! RecibirÃ¡s recordatorios automÃ¡ticamente</li>
+                  <li>Tu navegador te pedirÃƒÂ¡ permiso - selecciona "Permitir"</li>
+                  <li>Ã‚Â¡Listo! RecibirÃƒÂ¡s recordatorios automÃƒÂ¡ticamente</li>
                 </ol>
               </div>
 
               <div className="setup-compatibility">
-                <h4>ðŸ“± Compatibilidad:</h4>
+                <h4>Ã°Å¸â€œÂ± Compatibilidad:</h4>
                 <p>Funciona en:</p>
                 <div className="compatibility-list">
-                  <span className="compat-item">âœ… Chrome (Android/iOS)</span>
-                  <span className="compat-item">âœ… Firefox (Android)</span>
-                  <span className="compat-item">âœ… Safari (iOS 16.4+)</span>
-                  <span className="compat-item">âœ… Edge (Android)</span>
+                  <span className="compat-item">Ã¢Å“â€¦ Chrome (Android/iOS)</span>
+                  <span className="compat-item">Ã¢Å“â€¦ Firefox (Android)</span>
+                  <span className="compat-item">Ã¢Å“â€¦ Safari (iOS 16.4+)</span>
+                  <span className="compat-item">Ã¢Å“â€¦ Edge (Android)</span>
                 </div>
               </div>
 
@@ -1437,7 +1457,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
                   onClick={setupNotifications}
                   disabled={loading}
                 >
-                  {loading ? 'Configurando...' : 'ðŸ”” Habilitar Notificaciones'}
+                  {loading ? 'Configurando...' : 'Ã°Å¸â€â€ Habilitar Notificaciones'}
                 </button>
                 <button
                   className="btn btn-secondary"
@@ -1449,8 +1469,8 @@ const ClienteDashboard = ({ user, onLogout }) => {
 
               <div className="setup-privacy">
                 <small>
-                  ðŸ”’ <strong>Privacidad:</strong> Solo enviamos recordatorios de pedidos. 
-                  Puedes deshabilitarlas en cualquier momento desde la configuraciÃ³n de tu navegador.
+                  Ã°Å¸â€â€™ <strong>Privacidad:</strong> Solo enviamos recordatorios de pedidos. 
+                  Puedes deshabilitarlas en cualquier momento desde la configuraciÃƒÂ³n de tu navegador.
                 </small>
               </div>
             </div>
@@ -1473,3 +1493,4 @@ const ClienteDashboard = ({ user, onLogout }) => {
 };
 
 export default ClienteDashboard;
+
