@@ -291,29 +291,41 @@ const ClienteDashboard = ({ user, onLogout }) => {
   // useEffect para cargar pedidos al montar el componente
   useEffect(() => {
     if (user?.id) {
+      console.log('Iniciando carga de pedidos para usuario:', user.id);
+      
       // Cargar pedidos inicialmente
       fetchPedidos();
       
       // Configurar listener en tiempo real para Firebase
       try {
         const unsubscribe = pedidoService.listenToPedidos(user.id, 'cliente', (pedidos) => {
-          console.log('Pedidos actualizados en tiempo real:', pedidos);
-          setPedidos(pedidos || []);
+          console.log('Listener activo - Pedidos actualizados en tiempo real:', pedidos);
+          if (Array.isArray(pedidos)) {
+            setPedidos(pedidos);
+            console.log(`Se establecieron ${pedidos.length} pedidos desde el listener`);
+          } else {
+            console.warn('Listener recibió datos no válidos:', pedidos);
+          }
         });
         
         return () => {
+          console.log('Limpiando listener de pedidos');
           if (unsubscribe) {
             unsubscribe();
           }
         };
       } catch (error) {
         console.error('Error configurando listener:', error);
-        // Fallback: refrescar cada 5 segundos si el listener falla
+        // Fallback: refrescar cada 10 segundos si el listener falla
         const interval = setInterval(() => {
+          console.log('Fallback: refrescando pedidos cada 10 segundos');
           fetchPedidos();
-        }, 5000);
+        }, 10000);
         
-        return () => clearInterval(interval);
+        return () => {
+          console.log('Limpiando interval de fallback');
+          clearInterval(interval);
+        };
       }
     }
   }, [user?.id]);
@@ -497,7 +509,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
                 {pedidos.filter(p => ['en_proceso', 'listo', 'ingresado_laboratorio'].includes(p.estado)).length}
               </div>
               <div className="stat-label">Ingresados a Laboratorio</div>
-              <div className="stat-description">Recibidos y procesÃƒ¡ndose en laboratorio</div>
+              <div className="stat-description">Recibidos y procesándose en laboratorio</div>
             </div>
             <div className="stat-card">
               <div className="stat-number">

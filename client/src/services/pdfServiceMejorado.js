@@ -154,6 +154,13 @@ export const generateGuiaPedidosDia = async (pedidos, fecha = new Date()) => {
     const cliente = pedido.clienteInfo?.empresa || pedido.cliente?.empresa || 'Cliente';
     const clienteTruncado = cliente.length > 17 ? cliente.substring(0, 14) + '...' : cliente;
     const numeroPedido = pedido.numeroPedido || `PED-${pedidoIndex + 1}`;
+    // Debug: verificar qué fechas están disponibles
+    console.log('Pedido:', numeroPedido, 'fechas disponibles:', {
+      fechaLlegadaDeseada: pedido.fechaLlegadaDeseada,
+      fechaEntrega: pedido.fechaEntrega,
+      fechaPedido: pedido.fechaPedido
+    });
+    
     const fechaEntrega = pedido.fechaLlegadaDeseada ? 
       (typeof pedido.fechaLlegadaDeseada === 'string' ? 
         new Date(pedido.fechaLlegadaDeseada).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' }) :
@@ -173,6 +180,8 @@ export const generateGuiaPedidosDia = async (pedidos, fecha = new Date()) => {
               pedido.fechaPedido.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' }) :
               'N/A')) :
           'N/A'));
+    
+    console.log('Fecha final para PDF:', fechaEntrega);
     
     // Construir lista de items
     const items = [];
