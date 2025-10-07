@@ -205,11 +205,11 @@ const ClienteDashboard = ({ user, onLogout }) => {
       const llegada = new Date(fechaStr);
       const diffHoras = (llegada.getTime() - ahora.getTime()) / (1000 * 60 * 60);
       if (diffHoras < cfg.anticipacionHoras) {
-        return { ok: false, razon: Se requieren  hs de anticipacion };
+        return { ok: false, razon: 'Se requieren ' + cfg.anticipacionHoras + ' hs de anticipacion' };
       }
       const diaLlegada = getDayKey(llegada);
       if (Array.isArray(cfg.diasLlegadaActivos) && !cfg.diasLlegadaActivos.includes(diaLlegada)) {
-        return { ok: false, razon: El dia  no esta habilitado };
+        return { ok: false, razon: 'El dia ' + diaLlegada + ' no esta habilitado' };
       }
       return { ok: true, razon: '' };
     } catch (e) {
@@ -1493,4 +1493,5 @@ const ClienteDashboard = ({ user, onLogout }) => {
 };
 
 export default ClienteDashboard;
+
 
