@@ -1619,62 +1619,29 @@ Email: ${remitente}`;
     } catch (error) {
       console.error('Error al cargar pedidos:', error);
       setMessage('Error al cargar pedidos');
-      setPedidos([]); // Fallback a array vacÃƒ­o
+      setPedidos([]); // Fallback a array vacío
     }
   };
 
   const updatePedido = async (pedidoId, updates) => {
     setLoading(true);
 
-    // Actualizar localmente primero
-    setPedidos(prevPedidos =>
-      prevPedidos.map(p =>
-        p._id === pedidoId ? { ...p, ...updates } : p
-      )
-    );
-
     try {
-      if (offlineService.getStatus().isOnline) {
-        const token = localStorage.getItem('token');
-        await axios.put(`/api/pedidos/${pedidoId}`, updates, {
-          headers: { Authorization: `Bearer ${token}` }
-        });
-        setMessage('Pedido actualizado exitosamente');
-      } else {
-        // Agregar a cola offline
-        offlineService.addPendingAction({
-          type: 'UPDATE_PEDIDO',
-          pedidoId: pedidoId,
-          data: updates
-        });
-        setMessage('Pedido actualizado (se sincronizará cuando haya conexión)');
-      }
-
-      setSelectedPedido(null);
-    } catch (error) {
-      // Revertir cambio local si falla
+      // Usar Firebase directamente para actualizar
+      await pedidoService.updatePedido(pedidoId, updates);
+      
+      // Actualizar localmente después de la actualización exitosa
       setPedidos(prevPedidos =>
         prevPedidos.map(p =>
-          p._id === pedidoId ? {
-            ...p, ...Object.keys(updates).reduce((acc, key) => {
-              delete acc[key];
-              return acc;
-            }, { ...p })
-          } : p
+          p._id === pedidoId ? { ...p, ...updates } : p
         )
       );
-
-      // Agregar a cola offline si hay error de red
-      if (error.code === 'NETWORK_ERROR' || !navigator.onLine) {
-        offlineService.addPendingAction({
-          type: 'UPDATE_PEDIDO',
-          pedidoId: pedidoId,
-          data: updates
-        });
-        setMessage('Sin conexión - cambios guardados para sincronizar');
-      } else {
-        setMessage('Error al actualizar pedido');
-      }
+      
+      setMessage('Pedido actualizado exitosamente');
+      setSelectedPedido(null);
+    } catch (error) {
+      console.error('Error actualizando pedido:', error);
+      setMessage('Error al actualizar pedido: ' + error.message);
     } finally {
       setLoading(false);
     }
