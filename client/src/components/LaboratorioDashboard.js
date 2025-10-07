@@ -807,7 +807,7 @@ Email: ${remitente}`;
       const fechaHoy = new Date().toISOString().split('T')[0];
       pdf.save(`GPDAN_Guia_Pedidos_${fechaHoy}.pdf`);
 
-      setMessage('GuÃƒ­a de pedidos del dÃƒ­a generada y descargada exitosamente');
+      setMessage('Guía de pedidos del día generada y descargada exitosamente');
     } catch (error) {
       setMessage('Error al generar guÃƒ­a de pedidos: ' + error.message);
       console.error('Error generando guÃƒ­a de pedidos:', error);
@@ -1329,7 +1329,7 @@ Email: ${remitente}`;
       const updatedUser = { ...user, ...perfilData };
       localStorage.setItem('user', JSON.stringify(updatedUser));
       
-      setMessage('Ã¢Å“... Perfil actualizado exitosamente');
+      setMessage('✅ Perfil actualizado exitosamente');
       setShowPerfilModal(false);
       
     } catch (error) {

@@ -162,7 +162,11 @@ export const generateGuiaPedidosDia = async (pedidos, fecha = new Date()) => {
         (typeof pedido.fechaEntrega === 'string' ? 
           new Date(pedido.fechaEntrega).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' }) :
           pedido.fechaEntrega.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' })) :
-        'N/A');
+        (pedido.fechaPedido ? 
+          (typeof pedido.fechaPedido === 'string' ? 
+            new Date(pedido.fechaPedido).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' }) :
+            pedido.fechaPedido.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' })) :
+          'N/A'));
     
     // Construir lista de items
     const items = [];
