@@ -58,25 +58,39 @@ const ClienteDashboard = ({ user, onLogout }) => {
   // Funciones auxiliares
   const getUserConfig = async () => {
     try {
+      console.log('🔍 getUserConfig: Obteniendo configuración para usuario:', user?.id);
+      
       // Primero intentar obtener la configuración del servidor
       if (user?.id) {
-        const userData = await userService.getUser(user.id);
+        console.log('📡 Llamando a userService.getUserById...');
+        const userData = await userService.getUserById(user.id);
+        console.log('📡 Respuesta del servidor:', userData);
+        
         if (userData?.configPedido) {
+          console.log('✅ Configuración encontrada en servidor:', userData.configPedido);
+          
           // Actualizar localStorage con la configuración del servidor
           const uLocal = JSON.parse(localStorage.getItem('user')) || {};
           localStorage.setItem('user', JSON.stringify({ ...uLocal, configPedido: userData.configPedido }));
+          console.log('💾 localStorage actualizado');
+          
           return userData.configPedido;
+        } else {
+          console.log('⚠️ No se encontró configPedido en el servidor');
         }
       }
       
       // Fallback a localStorage si no se puede obtener del servidor
+      console.log('🔄 Usando fallback a localStorage');
       const userData = JSON.parse(localStorage.getItem('user')) || {};
-      return userData.configPedido || {
+      const config = userData.configPedido || {
         diasLlegadaActivos: ['lunes', 'martes', 'sabado'],
         anticipacionHoras: 24
       };
+      console.log('📱 Configuración desde localStorage:', config);
+      return config;
     } catch (error) {
-      console.error('Error obteniendo configuración del servidor:', error);
+      console.error('❌ Error en getUserConfig:', error);
       // Fallback a localStorage en caso de error
       const userData = JSON.parse(localStorage.getItem('user')) || {};
       return userData.configPedido || {
@@ -406,10 +420,15 @@ const ClienteDashboard = ({ user, onLogout }) => {
   useEffect(() => {
     const cargarConfiguracion = async () => {
       try {
-        await getUserConfig();
-        console.log('Configuración actualizada desde el servidor');
+        console.log('🔄 Cargando configuración del servidor para usuario:', user.id);
+        const config = await getUserConfig();
+        console.log('✅ Configuración cargada:', config);
+        
+        // Forzar re-render del componente para mostrar la configuración actualizada
+        setMessage('Configuración actualizada desde el servidor');
+        setTimeout(() => setMessage(''), 2000);
       } catch (error) {
-        console.error('Error cargando configuración:', error);
+        console.error('❌ Error cargando configuración:', error);
       }
     };
     
