@@ -1,4 +1,4 @@
-// Script para verificar la corrección
+// Script para verificar la validación de fechas
 function getDayKey(date) {
   const days = ['domingo', 'lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado'];
   return days[date.getDay()];
@@ -37,15 +37,26 @@ function validarFechaLlegada(fecha) {
   return { ok: true };
 }
 
-console.log('=== PRUEBA DE LA CORRECCIÓN ===');
-const testDate = '2025-10-09'; // 9 de octubre de 2025
-const resultado = validarFechaLlegada(testDate);
+console.log('=== PRUEBA DE VALIDACIÓN DE FECHAS ===');
 
-console.log('Fecha de prueba:', testDate);
-console.log('Resultado:', resultado);
+// Probar con diferentes fechas
+const fechasPrueba = [
+  '2025-10-09', // Miércoles 9 de octubre
+  '2025-10-10', // Jueves 10 de octubre  
+  '2025-10-11', // Viernes 11 de octubre
+  '2025-10-12', // Sábado 12 de octubre
+  '2025-10-13', // Domingo 13 de octubre
+  '2025-10-14', // Lunes 14 de octubre
+];
 
-// Verificar qué día calcula ahora
-const fechaObj = new Date(testDate + 'T00:00:00');
-console.log('Fecha calculada:', fechaObj.toDateString());
-console.log('Día calculado:', getDayKey(fechaObj));
-console.log('¿Es jueves?', getDayKey(fechaObj) === 'jueves');
+fechasPrueba.forEach(fecha => {
+  const fechaObj = new Date(fecha + 'T00:00:00');
+  const diaKey = getDayKey(fechaObj);
+  const resultado = validarFechaLlegada(fecha);
+  
+  console.log(`${fecha} (${diaKey}): ${resultado.ok ? '✅ Permitido' : '❌ ' + resultado.razon}`);
+});
+
+console.log('\n=== DÍAS PERMITIDOS ===');
+console.log('Días habilitados: lunes, martes, sabado');
+console.log('Anticipación mínima: 24 hs');

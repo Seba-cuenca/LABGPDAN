@@ -3471,7 +3471,7 @@ Email: ${remitente}`;
                   onClick={generarDatosGrafico}
                   disabled={loading}
                 >
-                  Ã°Å¸"Å  Generar GrÃƒ¡fico
+                  📊  Generar GrÃƒ¡fico
                 </button>
                 {datosGrafico && (
                   <button
@@ -3786,7 +3786,7 @@ Email: ${remitente}`;
               ) : (
                 <div className="no-grafico">
                   <div className="no-grafico-content">
-                    <h4>Ã°Å¸"Å  Generador de GrÃƒ¡ficos</h4>
+                    <h4>📊  Generador de GrÃƒ¡ficos</h4>
                     <p>Configure los parÃƒ¡metros arriba y haga clic en "Generar GrÃƒ¡fico" para visualizar sus datos.</p>
                     <div className="grafico-ejemplos">
                       <h5>Tipos de anÃƒ¡lisis disponibles:</h5>
@@ -3829,7 +3829,7 @@ Email: ${remitente}`;
                   onClick={actualizarDatosAnimalesDiarios}
                   disabled={loading}
                 >
-                  Ã°Å¸"Å  Actualizar Datos Diarios
+                  📊  Actualizar Datos Diarios
                 </button>
                 <button
                   className="btn btn-info"
