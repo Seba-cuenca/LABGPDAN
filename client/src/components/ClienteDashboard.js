@@ -687,7 +687,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
         </div>
         <div className="user-info">
           <span>Bienvenido, {user?.username || 'Usuario'}</span>
-          <button onClick={onLogout} className="logout-btn">Cerrar SesiÃ³n</button>
+          <button onClick={onLogout} className="logout-btn">Cerrar Sesión</button>
         </div>
       </div>
 
@@ -706,7 +706,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
             onClick={toggleAutoRepetir}
             style={{ marginBottom: '1rem' }}
           >
-            {autoRepetir ? 'ðŸ” Auto-repeticiÃ³n ON' : 'ðŸ” Auto-repeticiÃ³n OFF'}
+            {autoRepetir ? 'Auto-repetición ON' : 'Auto-repetición OFF'}
           </button>
           
           <div className="stats-grid">
@@ -741,7 +741,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
                 <div className="status-text">
                   <strong>Notificaciones Habilitadas</strong>
                   <p style={{ fontSize: '0.8rem', color: '#28a745', margin: '0.5rem 0' }}>
-                    RecibirÃ¡s recordatorios automÃ¡ticos todos los dÃ­as.
+                    Recibirás recordatorios automáticos todos los días.
                   </p>
                 </div>
               </div>
@@ -915,7 +915,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
                 className="btn btn-secondary btn-sm"
                 style={{ marginLeft: '1rem', fontSize: '0.8rem' }}
               >
-                {mostrarHistorial ? 'ðŸ“‹ Ver Activos' : 'ðŸ“œ Ver Historial'}
+                {mostrarHistorial ? 'Ver Activos' : 'Ver Historial'}
               </button>
             </h3>
             {pedidos.length === 0 ? (

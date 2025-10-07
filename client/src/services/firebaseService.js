@@ -597,84 +597,79 @@ export const pedidoService = {
     }
   },
 
-  // Función para verificar y enviar recordatorios de confirmación
+    // Función para verificar y enviar recordatorios de confirmación
   async verificarRecordatoriosConfirmacion() {
     try {
       const ahora = new Date();
       const hace1Dia = new Date(ahora.getTime() - (24 * 60 * 60 * 1000));
       const hace3Dias = new Date(ahora.getTime() - (3 * 24 * 60 * 60 * 1000));
       const hace5Dias = new Date(ahora.getTime() - (5 * 24 * 60 * 60 * 1000));
-      
-      // Buscar pedidos en viaje que no estén cerrados
+
+      // Consulta simple: pedidos no cerrados; filtramos estado en memoria para evitar índice compuesto
       const q = query(
         collection(db, COLLECTIONS.PEDIDOS),
-        where('estado', 'in', ['en_viaje', 'entregado', 'enviado']),
-        where('pedidoCerrado', '!=', true)
+        where('pedidoCerrado', '==', false)
       );
-      
       const querySnapshot = await getDocs(q);
       const batch = writeBatch(db);
-      let recordatoriosEnviados = 0;
-      
-      querySnapshot.forEach((doc) => {
-        const data = doc.data();
-        const fechaSalida = data.tiempoSalidaLab?.toDate() || data.updatedAt?.toDate() || data.createdAt?.toDate();
-        
+      let enviados = 0;
+
+      querySnapshot.forEach((docSnap) => {
+        const data = docSnap.data();
+        if (!['en_viaje', 'entregado', 'enviado'].includes(data.estado)) return;
+
+        const fechaSalida = data.tiempoSalidaLab?.toDate?.() || data.updatedAt?.toDate?.() || data.createdAt?.toDate?.();
         if (!fechaSalida) return;
-        
-        const recordatoriosEnviados = data.recordatoriosEnviados || [];
-        
-        // Primer recordatorio: 1 día después de salir del laboratorio
-        if (fechaSalida < hace1Dia && !recordatoriosEnviados.includes('1dia')) {
-          batch.update(doc.ref, {
-            recordatoriosEnviados: [...recordatoriosEnviados, '1dia'],
+
+        const enviadosArr = data.recordatoriosEnviados || [];
+
+        if (fechaSalida < hace1Dia && !enviadosArr.includes('1dia')) {
+          batch.update(docSnap.ref, {
+            recordatoriosEnviados: [...enviadosArr, '1dia'],
             ultimoRecordatorio: serverTimestamp(),
             requiereConfirmacion: true
           });
-          recordatoriosEnviados++;
-          
-          // Crear notificación
+          enviados++;
+
           const notifRef = doc(collection(db, COLLECTIONS.NOTIFICACIONES));
           batch.set(notifRef, {
-            pedidoId: doc.id,
+            pedidoId: docSnap.id,
             tipo: 'recordatorio_confirmacion',
             mensaje: 'Recordatorio: Por favor confirme la recepción de su pedido',
             diasTranscurridos: 1,
             createdAt: serverTimestamp()
           });
         }
-        
-        // Segundo recordatorio: 3 días después
-        if (fechaSalida < hace3Dias && !recordatoriosEnviados.includes('3dias')) {
-          batch.update(doc.ref, {
-            recordatoriosEnviados: [...recordatoriosEnviados, '3dias'],
+
+        if (fechaSalida < hace3Dias && !enviadosArr.includes('3dias')) {
+          batch.update(docSnap.ref, {
+            recordatoriosEnviados: [...enviadosArr, '3dias'],
             ultimoRecordatorio: serverTimestamp(),
             requiereConfirmacion: true
           });
-          recordatoriosEnviados++;
-          
+          enviados++;
+
           const notifRef = doc(collection(db, COLLECTIONS.NOTIFICACIONES));
           batch.set(notifRef, {
-            pedidoId: doc.id,
+            pedidoId: docSnap.id,
             tipo: 'recordatorio_confirmacion',
             mensaje: 'Segundo recordatorio: Es importante confirmar la recepción de su pedido',
             diasTranscurridos: 3,
             createdAt: serverTimestamp()
           });
         }
-        
-        // Tercer recordatorio: 5 días después
-        if (fechaSalida < hace5Dias && !recordatoriosEnviados.includes('5dias')) {
-          batch.update(doc.ref, {
-            recordatoriosEnviados: [...recordatoriosEnviados, '5dias'],
+
+        if (fechaSalida < hace5Dias && !enviadosArr.includes('5dias')) {
+          batch.update(docSnap.ref, {
+            recordatoriosEnviados: [...enviadosArr, '5dias'],
             ultimoRecordatorio: serverTimestamp(),
             requiereConfirmacion: true
           });
-          recordatoriosEnviados++;
-          
+          enviados++;
+
           const notifRef = doc(collection(db, COLLECTIONS.NOTIFICACIONES));
           batch.set(notifRef, {
-            pedidoId: doc.id,
+            pedidoId: docSnap.id,
             tipo: 'recordatorio_confirmacion_urgente',
             mensaje: 'URGENTE: Su pedido será cerrado automáticamente en 2 días si no confirma la recepción',
             diasTranscurridos: 5,
@@ -682,13 +677,12 @@ export const pedidoService = {
           });
         }
       });
-      
-      if (recordatoriosEnviados > 0) {
+
+      if (enviados > 0) {
         await batch.commit();
-        console.log(`📧 ${recordatoriosEnviados} recordatorios de confirmación enviados`);
+        console.log(`📧 ${enviados} recordatorios de confirmación enviados`);
       }
-      
-      return recordatoriosEnviados;
+      return enviados;
     } catch (error) {
       console.error('Error enviando recordatorios:', error);
       return 0;
