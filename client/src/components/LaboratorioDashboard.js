@@ -154,13 +154,13 @@ const LaboratorioDashboard = ({ user, onLogout }) => {
           setShowOperadorSelector(true);
         }
       } else {
-        // Mostrar selector de operador para usuarios genÃƒ©ricos
+        // Mostrar selector de operador para usuarios genéricos
         setShowOperadorSelector(true);
       }
       inicializarOperadores();
     }
 
-    // Listeners para sincronizaciÃƒ³n offline
+    // Listeners para sincronización offline
     const handleSyncSuccess = (event) => {
       const { action } = event.detail;
       console.log('🔄 Sincronización exitosa, actualizando datos...', action.type);
@@ -189,7 +189,7 @@ const LaboratorioDashboard = ({ user, onLogout }) => {
     window.addEventListener('gpdan-sync-success', handleSyncSuccess);
     window.addEventListener('gpdan-sync-complete', handleSyncComplete);
 
-    // Configurar actualizaciÃƒ³n automÃƒ¡tica cada 12 horas
+    // Configurar actualización automática cada 12 horas
     const intervaloActualizacion = setInterval(() => {
       if (user.role === 'admin') {
         console.log('🤖 Ejecutando actualización automática de animales...');

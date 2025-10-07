@@ -219,13 +219,21 @@ const ClienteDashboard = ({ user, onLogout }) => {
     try {
       if (!user || !user.id) {
         console.warn('No se puede cargar pedidos: usuario no válido');
+        setMessage('Error: Usuario no válido');
         return;
       }
       
-      console.log('Cargando pedidos para usuario:', user.id);
+      console.log('Cargando pedidos para usuario:', user.id, 'rol:', user.role);
       const pedidosData = await pedidoService.getPedidos(user.id, 'cliente');
       console.log('Pedidos cargados:', pedidosData);
-      setPedidos(pedidosData || []);
+      
+      if (Array.isArray(pedidosData)) {
+        setPedidos(pedidosData);
+        console.log(`Se cargaron ${pedidosData.length} pedidos para ${user.username}`);
+      } else {
+        console.warn('Los pedidos no son un array:', pedidosData);
+        setPedidos([]);
+      }
     } catch (error) {
       console.error('Error al cargar pedidos:', error);
       setMessage('Error al cargar pedidos: ' + (error.message || 'Error desconocido'));
@@ -283,15 +291,30 @@ const ClienteDashboard = ({ user, onLogout }) => {
   // useEffect para cargar pedidos al montar el componente
   useEffect(() => {
     if (user?.id) {
+      // Cargar pedidos inicialmente
       fetchPedidos();
       
       // Configurar listener en tiempo real para Firebase
-      const unsubscribe = pedidoService.listenToPedidos(user.id, 'cliente', (pedidos) => {
-        console.log('Pedidos actualizados en tiempo real:', pedidos);
-        setPedidos(pedidos || []);
-      });
-      
-      return () => unsubscribe();
+      try {
+        const unsubscribe = pedidoService.listenToPedidos(user.id, 'cliente', (pedidos) => {
+          console.log('Pedidos actualizados en tiempo real:', pedidos);
+          setPedidos(pedidos || []);
+        });
+        
+        return () => {
+          if (unsubscribe) {
+            unsubscribe();
+          }
+        };
+      } catch (error) {
+        console.error('Error configurando listener:', error);
+        // Fallback: refrescar cada 5 segundos si el listener falla
+        const interval = setInterval(() => {
+          fetchPedidos();
+        }, 5000);
+        
+        return () => clearInterval(interval);
+      }
     }
   }, [user?.id]);
 
