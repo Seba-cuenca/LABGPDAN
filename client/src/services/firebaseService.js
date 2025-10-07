@@ -263,19 +263,9 @@ export const pedidoService = {
         q = query(q, where('clienteId', '==', userId));
       }
       
-      // Intentar con orderBy
-      let useOrderBy = true;
-      try {
-        q = query(q, orderBy('createdAt', 'desc'));
-      } catch (indexError) {
-        console.warn('Índice no disponible para listener, usando sin orderBy');
-        useOrderBy = false;
-        // Rehacer la consulta sin orderBy
-        q = collection(db, COLLECTIONS.PEDIDOS);
-        if (role === 'cliente' && userId) {
-          q = query(q, where('clienteId', '==', userId));
-        }
-      }
+      // NO usar orderBy para evitar necesidad de índice en Firebase
+      let useOrderBy = false;
+      console.log('🔥 Listener SIN orderBy (evita error de índice)');
       
       console.log('🔥 Configurando listener Firebase para:', { userId, role, useOrderBy });
       
