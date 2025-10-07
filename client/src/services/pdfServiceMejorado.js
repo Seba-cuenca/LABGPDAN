@@ -169,11 +169,24 @@ export const generateGuiaPedidosDia = async (pedidos, fecha = new Date()) => {
       
       try {
         let fechaObj;
-        if (typeof fecha === 'string') {
+        
+        // Si es un timestamp de Firebase
+        if (fecha.toDate && typeof fecha.toDate === 'function') {
+          fechaObj = fecha.toDate();
+        }
+        // Si es un serverTimestamp
+        else if (fecha._methodName === 'serverTimestamp') {
+          fechaObj = new Date();
+        }
+        // Si es string, intentar convertir
+        else if (typeof fecha === 'string') {
           fechaObj = new Date(fecha);
-        } else if (fecha instanceof Date) {
+        }
+        // Si ya es una fecha
+        else if (fecha instanceof Date) {
           fechaObj = fecha;
-        } else {
+        }
+        else {
           return 'N/A';
         }
         
