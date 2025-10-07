@@ -149,7 +149,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
     const hoy = getDayKey(ahora);
     const hh = String(ahora.getHours()).padStart(2, '0');
     const mm = String(ahora.getMinutes()).padStart(2, '0');
-    const horaActual = `${hh}:${mm}`;
+    const horaActual = hh + ':' + mm;
 
     const reglaHoy = cfg.limites?.[hoy];
     if (!reglaHoy) return { puede: true, razon: '' };
