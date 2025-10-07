@@ -1650,7 +1650,7 @@ Email: ${remitente}`;
 
       // Mensaje predeterminado segÃƒºn el estado
       const mensajesPredeterminados = {
-        'en_viaje': `Ã°Å¸Å¡Å¡ Su pedido ${pedido.numeroPedido} estÃƒ¡ en viaje! Ha salido de nuestro laboratorio y se dirige hacia su destino. Por favor confirme cuando lo reciba.`
+        'en_viaje': `🚚 Su pedido ${pedido.numeroPedido} estÃƒ¡ en viaje! Ha salido de nuestro laboratorio y se dirige hacia su destino. Por favor confirme cuando lo reciba.`
       };
 
       setMensajeNotificacion(mensajesPredeterminados[nuevoEstado] || '');
@@ -1804,7 +1804,7 @@ Email: ${remitente}`;
           <div className="modal-overlay">
             <div className="modal-content operador-selector">
               <div className="modal-header">
-                <h4>Ã°Å¸'¤ Seleccionar Operador</h4>
+                <h4>👤 Seleccionar Operador</h4>
                 <p>Selecciona tu operador para registrar las muestras procesadas</p>
               </div>
               
@@ -1845,7 +1845,7 @@ Email: ${remitente}`;
               
               <div className="modal-footer">
                 <p style={{ fontSize: '0.9rem', color: '#666', textAlign: 'center' }}>
-                  Ã°Å¸'¡ Esto permite medir el rendimiento individual de cada operador
+                  💡 Esto permite medir el rendimiento individual de cada operador
                 </p>
               </div>
             </div>
@@ -2361,10 +2361,10 @@ Email: ${remitente}`;
                             onChange={(e) => cambiarPrioridad(pedido._id, e.target.value)}
                             title="Cambiar Prioridad"
                           >
-                            <option value="baja">Ã°Å¸"µ Baja</option>
+                            <option value="baja">📉 Baja</option>
                             <option value="normal">⚪ Normal</option>
-                            <option value="alta">Ã°Å¸Å¸¡ Alta</option>
-                            <option value="urgente">Ã°Å¸"´ Urgente</option>
+                            <option value="alta">📈 Alta</option>
+                            <option value="urgente">🚨 Urgente</option>
                           </select>
                         </div>
 
@@ -2569,7 +2569,7 @@ Email: ${remitente}`;
                     onClick={generarReportesPDF}
                     disabled={loading}
                   >
-                    Ã°Å¸"â€ž Generar Reporte PDF
+                    📄 Generar Reporte PDF
                   </button>
                 </div>
 
@@ -3156,7 +3156,7 @@ Email: ${remitente}`;
                         </div>
                         {cliente.credencialesGeneradas && (
                           <div className="detalle-item credenciales-box">
-                            <strong>Ã°Å¸"' Credenciales de Acceso:</strong>
+                            <strong>🔑 Credenciales de Acceso:</strong>
                             <div className="credenciales-info">
                               <div><strong>Usuario:</strong> <code>{cliente.credencialesGeneradas.usuario}</code></div>
                               <div><strong>ContraseÃƒ±a:</strong> <code>{cliente.credencialesGeneradas.password}</code></div>
@@ -3184,7 +3184,7 @@ Email: ${remitente}`;
                           className="btn btn-sm btn-info"
                           onClick={() => reenviarCredenciales(cliente)}
                         >
-                          Ã°Å¸"§ Reenviar Credenciales
+                          📧 Reenviar Credenciales
                         </button>
                         <button
                           className="btn btn-sm btn-primary"
@@ -3330,7 +3330,7 @@ Email: ${remitente}`;
                 onClick={fetchEstadisticasQuejas}
                 disabled={loading}
               >
-                Ã°Å¸"â€ž Actualizar Datos
+                🔄 Actualizar Datos
               </button>
             </div>
 
@@ -3478,7 +3478,7 @@ Email: ${remitente}`;
                     className="btn btn-success"
                     onClick={exportarGrafico}
                   >
-                    Ã°Å¸"¥ Exportar CSV
+                    📈 Exportar CSV
                   </button>
                 )}
               </div>
@@ -3822,7 +3822,7 @@ Email: ${remitente}`;
                   onClick={fetchAnimales}
                   disabled={loading}
                 >
-                  Ã°Å¸"â€ž Actualizar Lista
+                  🔄 Actualizar Lista
                 </button>
                 <button
                   className="btn btn-success"
@@ -3882,7 +3882,7 @@ Email: ${remitente}`;
               {/* Formulario para Nuevo Animal */}
               {showAnimalForm && (
                 <div className="animal-form-container">
-                  <h4>Ã¢Å¾-  Crear Nuevo Animal</h4>
+                  <h4>🐄 Crear Nuevo Animal</h4>
                   <div className="animal-form">
                     <div className="form-row">
                       <div className="form-group">
