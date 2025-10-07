@@ -4391,8 +4391,6 @@ Email: ${remitente}`;
           </div>
         </div>
       )}
-    </>
-      )}
 
       {/* Modal de Herramientas del Sistema */}
       {showSystemTools && (
