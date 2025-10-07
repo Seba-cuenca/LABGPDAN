@@ -48,34 +48,138 @@ const ClienteDashboard = ({ user, onLogout }) => {
     { id: 'landrace', name: 'Landrace', image: '/landrace.webp' }
   ];
 
+  // Estados adicionales necesarios
+  const [autoRepetir, setAutoRepetir] = useState(false);
+  const [recordatorioTipo, setRecordatorioTipo] = useState('');
+
   // Filtrar razas segÃƒºn configuraciÃƒ³n del cliente
-  // Filtrar razas segun configuracion del cliente (PROTEGIDO)
-  const getRazasPermitidasSafe = () => {
-    setMessage('Pedido creado exitosamente');
-        // Si auto-repeticiÃƒ³n estÃƒ¡ habilitada, guardar plantilla en el usuario
-        try {
-          if (autoRepetir) {
-            const cfg = getUserConfig();
-            const nuevaCfg = {
-              ...cfg,
-              autoRepetir: true,
-              plantilla: {
-                items: newPedido.items || [],
-                observaciones: newPedido.observaciones || '',
-                fechaLlegadaDeseada: newPedido.fechaLlegadaDeseada || '',
-                diaLlegada: newPedido.fechaLlegadaDeseada ? getDayKey(new Date(newPedido.fechaLlegadaDeseada)) : null
-              },
-              // Marcar Ãƒºltima generaciÃƒ³n para referencia
-              ultimaAutoRepeticion: new Date().toISOString()
-            };
-            await userService.updateUser(user.id, { configPedido: nuevaCfg });
-            const uLocal = JSON.parse(localStorage.getItem('user')) || {};
-            localStorage.setItem('user', JSON.stringify({ ...uLocal, configPedido: nuevaCfg }));
-          }
-        } catch (e2) {
-          console.warn('No se pudo guardar plantilla de auto-repeticiÃƒ³n:', e2?.message);
+  const razas = todasLasRazas;
+
+  // Funciones auxiliares
+  const getUserConfig = () => {
+    const userData = JSON.parse(localStorage.getItem('user')) || {};
+    return userData.configPedido || {
+      diasLlegadaActivos: ['lunes', 'martes', 'sabado'],
+      anticipacionHoras: 24
+    };
+  };
+
+  const getDayKey = (date) => {
+    const days = ['domingo', 'lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado'];
+    return days[date.getDay()];
+  };
+
+  const validarFechaLlegada = (fecha) => {
+    if (!fecha) return { ok: false, razon: 'Fecha requerida' };
+    
+    const fechaObj = new Date(fecha);
+    const hoy = new Date();
+    const config = getUserConfig();
+    
+    // Verificar anticipación mínima
+    const horasAnticipacion = config.anticipacionHoras || 24;
+    const fechaMinima = new Date(hoy.getTime() + (horasAnticipacion * 60 * 60 * 1000));
+    
+    if (fechaObj < fechaMinima) {
+      return { ok: false, razon: `Mínimo ${horasAnticipacion} horas de anticipación` };
+    }
+    
+    // Verificar día permitido
+    const diaKey = getDayKey(fechaObj);
+    const diasPermitidos = config.diasLlegadaActivos || ['lunes', 'martes', 'sabado'];
+    
+    if (!diasPermitidos.includes(diaKey)) {
+      return { ok: false, razon: `Día ${diaKey} no permitido` };
+    }
+    
+    return { ok: true };
+  };
+
+  const agregarItem = () => {
+    if (!currentItem.raza || !currentItem.cantidad || !currentItem.tipoDosis) {
+      setMessage('Por favor complete todos los campos del item');
+      return;
+    }
+
+    const nuevoItem = {
+      id: Date.now(),
+      raza: currentItem.raza,
+      cantidad: parseInt(currentItem.cantidad),
+      tipoDosis: currentItem.tipoDosis
+    };
+
+    setNewPedido({
+      ...newPedido,
+      items: [...newPedido.items, nuevoItem]
+    });
+
+    setCurrentItem({
+      raza: '',
+      cantidad: '',
+      tipoDosis: ''
+    });
+  };
+
+  const eliminarItem = (itemId) => {
+    setNewPedido({
+      ...newPedido,
+      items: newPedido.items.filter(item => item.id !== itemId)
+    });
+  };
+
+  const handleSubmit = async () => {
+    if (newPedido.items.length === 0) {
+      setMessage('Debe agregar al menos un item al pedido');
+      return;
+    }
+
+    const validacionFecha = validarFechaLlegada(newPedido.fechaLlegadaDeseada);
+    if (!validacionFecha.ok) {
+      setMessage(`Error en fecha: ${validacionFecha.razon}`);
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const pedidoData = {
+        ...newPedido,
+        clienteId: user.id,
+        clienteInfo: {
+          empresa: user.empresa || user.username,
+          contacto: user.username
+        },
+        fechaPedido: new Date(),
+        estado: 'registrado',
+        numeroPedido: `PED-${Date.now()}`
+      };
+
+      await pedidoService.createPedido(pedidoData);
+      setMessage('Pedido creado exitosamente');
+      
+      // Si auto-repeticiÃƒ³n estÃƒ¡ habilitada, guardar plantilla en el usuario
+      try {
+        if (autoRepetir) {
+          const cfg = getUserConfig();
+          const nuevaCfg = {
+            ...cfg,
+            autoRepetir: true,
+            plantilla: {
+              items: newPedido.items || [],
+              observaciones: newPedido.observaciones || '',
+              fechaLlegadaDeseada: newPedido.fechaLlegadaDeseada || '',
+              diaLlegada: newPedido.fechaLlegadaDeseada ? getDayKey(new Date(newPedido.fechaLlegadaDeseada)) : null
+            },
+            // Marcar Ãƒºltima generaciÃƒ³n para referencia
+            ultimaAutoRepeticion: new Date().toISOString()
+          };
+          await userService.updateUser(user.id, { configPedido: nuevaCfg });
+          const uLocal = JSON.parse(localStorage.getItem('user')) || {};
+          localStorage.setItem('user', JSON.stringify({ ...uLocal, configPedido: nuevaCfg }));
         }
+      } catch (e2) {
+        console.warn('No se pudo guardar plantilla de auto-repeticiÃƒ³n:', e2?.message);
       }
+      
       // Reiniciar formulario de pedido
       setNewPedido({
         fechaLlegadaDeseada: '',
@@ -100,6 +204,74 @@ const ClienteDashboard = ({ user, onLogout }) => {
       setLoading(false);
     }
   };
+
+  const toggleAutoRepetir = () => {
+    setAutoRepetir(!autoRepetir);
+  };
+
+  const fetchPedidos = async () => {
+    try {
+      const pedidosData = await pedidoService.getPedidosByCliente(user.id);
+      setPedidos(pedidosData);
+    } catch (error) {
+      console.error('Error al cargar pedidos:', error);
+      setMessage('Error al cargar pedidos');
+    }
+  };
+
+  const getMensajeRecordatorio = (tipo) => {
+    const mensajes = {
+      'bienvenida': {
+        emoji: '👋',
+        titulo: '¡Bienvenido!',
+        mensaje: 'Recuerda que puedes hacer pedidos los días Lunes, Martes y Sábado.'
+      },
+      'recordatorio': {
+        emoji: '⏰',
+        titulo: 'Recordatorio de Pedido',
+        mensaje: 'Hoy es un día de pedidos. ¿Ya realizaste tu pedido?'
+      }
+    };
+    return mensajes[tipo] || mensajes['recordatorio'];
+  };
+
+  const cerrarRecordatorio = () => {
+    setShowRecordatorio(false);
+    setUltimaRecordatorio(new Date().toISOString());
+  };
+
+  const verificarRecordatorio = () => {
+    const hoy = new Date();
+    const diaKey = getDayKey(hoy);
+    const diasPedido = ['lunes', 'martes', 'sabado'];
+    
+    if (diasPedido.includes(diaKey)) {
+      return { mostrar: true, tipo: 'recordatorio' };
+    }
+    return { mostrar: false };
+  };
+
+  const setupNotifications = async () => {
+    setLoading(true);
+    try {
+      await notificationServicePush.requestPermission();
+      setNotificationsEnabled(true);
+      setShowNotificationSetup(false);
+      setMessage('Notificaciones habilitadas exitosamente');
+    } catch (error) {
+      console.error('Error al configurar notificaciones:', error);
+      setMessage('Error al configurar notificaciones');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // useEffect para cargar pedidos al montar el componente
+  useEffect(() => {
+    if (user?.id) {
+      fetchPedidos();
+    }
+  }, [user?.id]);
 
   const abrirModalConfirmacion = (pedido) => {
     setPedidoAConfirmar(pedido);
@@ -703,7 +875,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
                     {timelinePedido.notificaciones.map((notif, index) => (
                       <div key={index} className="notificacion-item">
                         <div className="notif-header">
-                          <span className="notif-tipo">{notif.tipo === 'cambio_estado' ? 'Ã°Å¸"¢' : 'Ã°Å¸'¬'}</span>
+                          <span className="notif-tipo">{notif.tipo === 'cambio_estado' ? '📊' : '📝'}</span>
                           <span className="notif-fecha">
                             {formatDate(notif.fecha)}
                           </span>

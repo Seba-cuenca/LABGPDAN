@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { pedidoService, notificationService, userService, animalService } from '../services/firebaseService';
 // Solo Firebase en producciÃƒ³n
@@ -10,6 +10,11 @@ import ConnectivityStatus from './ConnectivityStatus';
 import SyncNotification from './SyncNotification';
 
 const LaboratorioDashboard = ({ user, onLogout }) => {
+  // Guard: evitar errores si user aun no esta disponible
+  if (!user || !user.role) {
+    return (
+      <div style={{ padding: '1rem' }}>Cargando...</div>
+    );  }
   const [pedidos, setPedidos] = useState([]);
   const [selectedPedido, setSelectedPedido] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -546,7 +551,7 @@ const LaboratorioDashboard = ({ user, onLogout }) => {
   };
 
   const eliminarClientePermanentemente = async (cliente) => {
-    if (!window.confirm(`Ã¢Å¡ Ã¯¸ ¿Eliminar PERMANENTEMENTE a "${cliente.razonSocial}"?\n\nEsta acciÃƒ³n NO se puede deshacer.\nSe borrarÃƒ¡n todos sus datos del sistema.`)) {
+    if (!window.confirm(`Ã¢Å¡ Ã¯¸ ¿Eliminar PERMANENTEMENTE a "${cliente.razonSocial}"?Esta acciÃƒ³n NO se puede deshacer.Se borrarÃƒ¡n todos sus datos del sistema.`)) {
       return;
     }
     
@@ -889,12 +894,12 @@ Email: ${remitente}`;
         row.map(cell => {
           // Escapar comillas y comas en el contenido
           const cellStr = String(cell || '');
-          if (cellStr.includes(',') || cellStr.includes('"') || cellStr.includes('\n')) {
+          if (cellStr.includes(',') || cellStr.includes('"') || cellStr.includes('')) {
             return `"${cellStr.replace(/"/g, '""')}"`;
           }
           return cellStr;
         }).join(',')
-      ).join('\n');
+      ).join('');
 
       // Agregar BOM para UTF-8 (para Excel)
       const csvWithBOM = '\uFEFF' + csvContent;
@@ -1172,7 +1177,7 @@ Email: ${remitente}`;
     const csvContent = [
       ['CategorÃƒ­a', 'Valor'],
       ...datosGrafico.labels.map((label, index) => [label, datosGrafico.values[index]])
-    ].map(row => row.join(',')).join('\n');
+    ].map(row => row.join(',')).join('');
 
     const blob = new Blob([csvContent], { type: 'text/csv' });
     const url = window.URL.createObjectURL(blob);
@@ -1233,7 +1238,7 @@ Email: ${remitente}`;
       
       // Preguntar si quiere generar PDF con QR
       const generarPDF = window.confirm(
-        `Animal "${animalData.nombre}" creado exitosamente.\n\n¿Desea generar el PDF con cÃƒ³digo QR ahora?`
+        `Animal "${animalData.nombre}" creado exitosamente.¿Desea generar el PDF con cÃƒ³digo QR ahora?`
       );
       
       if (generarPDF) {
@@ -1378,8 +1383,8 @@ Email: ${remitente}`;
     setEmailContent({
       asunto: pedido ? `ActualizaciÃƒ³n de Pedido ${pedido.numeroPedido}` : 'ComunicaciÃƒ³n GPDAN',
       mensaje: pedido ?
-        `Estimado/a cliente,\n\nLe informamos sobre el estado de su pedido ${pedido.numeroPedido}.\n\nSaludos cordiales,\nEquipo GPDAN` :
-        `Estimado/a cliente,\n\nNos comunicamos desde GPDAN Argentina.\n\nSaludos cordiales,\nEquipo GPDAN`
+        `Estimado/a cliente,Le informamos sobre el estado de su pedido ${pedido.numeroPedido}.Saludos cordiales,Equipo GPDAN` :
+        `Estimado/a cliente,Nos comunicamos desde GPDAN Argentina.Saludos cordiales,Equipo GPDAN`
     });
   };
 
@@ -2343,7 +2348,6 @@ Email: ${remitente}`;
                                 <textarea
                                   value={pedidoEditado.observaciones}
                                   onChange={(e) => setPedidoEditado({ ...pedidoEditado, observaciones: e.target.value })}
-                                  placeholder="Observaciones adicionales..."
                                   rows="2"
                                 />
                               </div>
@@ -2354,13 +2358,13 @@ Email: ${remitente}`;
                                   onClick={guardarCambiosPedido}
                                   disabled={loading || !motivoCambio.trim()}
                                 >
-                                  {loading ? 'Guardando...' : 'Ã°Å¸'¾ Guardar Cambios'}
+                                  {loading ? 'Guardando...' : 'Guardar Cambios'}
                                 </button>
                                 <button
                                   className="btn btn-secondary btn-sm"
                                   onClick={cancelarEdicion}
                                 >
-                                  Ã¢Å’ Cancelar
+                                  Cancelar
                                 </button>
                                 <button
                                   className="btn btn-danger btn-sm"
@@ -2369,7 +2373,7 @@ Email: ${remitente}`;
                                     if (motivo) anularPedido(pedido._id, motivo);
                                   }}
                                 >
-                                  Ã°Å¸-'Ã¯¸ Anular Pedido
+                                  Anular Pedido
                                 </button>
                               </div>
                             </div>
@@ -3122,7 +3126,7 @@ Email: ${remitente}`;
                               return;
                             }
                             
-                            if (!window.confirm(`¿Eliminar cliente "${cliente.razonSocial || cliente.nombreFantasia}"?\n\nMotivo: ${motivo}`)) {
+                            if (!window.confirm(`¿Eliminar cliente "${cliente.razonSocial || cliente.nombreFantasia}"?Motivo: ${motivo}`)) {
                               return;
                             }
                             
@@ -4256,7 +4260,7 @@ Email: ${remitente}`;
               
               <div className="modal-actions">
                 <button type="submit" className="btn btn-success" disabled={loading}>
-                  {loading ? 'Guardando...' : 'Ã¢Å“... Guardar Cambios'}
+                  {loading ? 'Guardando...' : 'Guardar Cambios'}
                 </button>
                 <button 
                   type="button" 
@@ -4275,4 +4279,8 @@ Email: ${remitente}`;
 };
 
 export default LaboratorioDashboard;
+
+
+
+
 
