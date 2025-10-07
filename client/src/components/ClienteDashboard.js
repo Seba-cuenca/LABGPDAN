@@ -865,12 +865,12 @@ const ClienteDashboard = ({ user, onLogout }) => {
                         className="btn btn-danger btn-sm"
                         onClick={() => eliminarItem(item.id)}
                       >
-                        âŒ
+                        X
                       </button>
                     </div>
                   ))}
                 </div>
-              )
+              )}
 
               <div className="full-width pedido-actions">
                 <button 
