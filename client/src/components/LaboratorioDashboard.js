@@ -307,7 +307,7 @@ const LaboratorioDashboard = ({ user, onLogout }) => {
         if (!diaLlegada) continue;
         if (Array.isArray(cfg.diasLlegadaActivos) && !cfg.diasLlegadaActivos.includes(diaLlegada)) continue;
 
-        // Evitar duplicaciÃƒ³n semanal (6 dÃƒ­as de margen)
+        // Evitar duplicación semanal (6 dÃƒ­as de margen)
         if (cfg.ultimaAutoRepeticion) {
           const ultima = new Date(cfg.ultimaAutoRepeticion);
           const ms6d = 6 * 24 * 60 * 60 * 1000;
@@ -320,7 +320,7 @@ const LaboratorioDashboard = ({ user, onLogout }) => {
         const fechaLlegada = nextDateForDay(diaLlegada, hora);
         if (!fechaLlegada) continue;
 
-        // Validar anticipaciÃƒ³n
+        // Validar anticipación
         const anticipacion = typeof cfg.anticipacionHoras === 'number' ? cfg.anticipacionHoras : 24;
         const diffHoras = (fechaLlegada.getTime() - ahora.getTime()) / (1000 * 60 * 60);
         if (diffHoras < anticipacion) continue;
@@ -329,7 +329,7 @@ const LaboratorioDashboard = ({ user, onLogout }) => {
         const pedidoData = {
           clienteId: u.id,
           items: cfg.plantilla.items,
-          observaciones: cfg.plantilla.observaciones || 'Auto-repeticiÃƒ³n',
+          observaciones: cfg.plantilla.observaciones || 'Auto-repetición',
           fechaLlegadaDeseada: fechaLlegada,
           createdAt: new Date(),
           estado: 'pendiente'
@@ -341,9 +341,9 @@ const LaboratorioDashboard = ({ user, onLogout }) => {
             try {
               await pedidoService.cambiarEstado(creado.id, 'en_proceso', 'Pedido auto-repetido: pasa a en_proceso', user.id);
             } catch (e) {
-              console.warn('No se pudo cambiar a en_proceso automÃƒ¡ticamente:', e?.message);
+              console.warn('No se pudo cambiar a en_proceso automáticamente:', e?.message);
             }
-            // Actualizar marca de Ãƒºltima auto-repeticiÃƒ³n
+            // Actualizar marca de Ãƒºltima auto-repetición
             const nuevaCfg = { ...cfg, ultimaAutoRepeticion: new Date().toISOString() };
             await userService.updateUser(u.id, { configPedido: nuevaCfg });
           }
@@ -352,7 +352,7 @@ const LaboratorioDashboard = ({ user, onLogout }) => {
         }
       }
     } catch (error) {
-      console.error('Error en generador de auto-repeticiÃƒ³n:', error);
+      console.error('Error en generador de auto-repetición:', error);
     }
   };
 
@@ -428,7 +428,7 @@ const LaboratorioDashboard = ({ user, onLogout }) => {
           data: [0, 0, pedidos.length]
         },
         pedidosRecientes: pedidos.slice(0, 10).map(pedido => {
-          // Enriquecer con informaciÃƒ³n del cliente si no estÃƒ¡ presente
+          // Enriquecer con información del cliente si no estÃƒ¡ presente
           if (!pedido.clienteInfo?.empresa && !pedido.cliente?.empresa && pedido.clienteId) {
             const cliente = usuarios.find(u => u.id === pedido.clienteId);
             if (cliente) {
@@ -599,7 +599,7 @@ const LaboratorioDashboard = ({ user, onLogout }) => {
   };
 
   const eliminarClientePermanentemente = async (cliente) => {
-    if (!window.confirm(`Ã¢Å¡ Ã¯¸ ¿Eliminar PERMANENTEMENTE a "${cliente.razonSocial}"?Esta acciÃƒ³n NO se puede deshacer.Se borrarÃƒ¡n todos sus datos del sistema.`)) {
+    if (!window.confirm(`⚠️ Ã¯¸ ¿Eliminar PERMANENTEMENTE a "${cliente.razonSocial}"?Esta acción NO se puede deshacer.Se borrarÃƒ¡n todos sus datos del sistema.`)) {
       return;
     }
     
@@ -690,8 +690,8 @@ const LaboratorioDashboard = ({ user, onLogout }) => {
     const destinatario = cliente?.email || '';
 
     const asunto = pedido ?
-      `GPDAN - ActualizaciÃƒ³n de Pedido ${pedido.numeroPedido}` :
-      'GPDAN - ComunicaciÃƒ³n del Laboratorio';
+      `GPDAN - Actualización de Pedido ${pedido.numeroPedido}` :
+      'GPDAN - Comunicación del Laboratorio';
 
     const cuerpo = pedido ?
       `Estimado/a cliente,
@@ -705,7 +705,7 @@ Tipo de dosis: ${pedido.tipoDosis}
 Fecha de pedido: ${new Date(pedido.fechaPedido).toLocaleDateString('es-AR')}
 
 ${pedido.animalId ? `
-InformaciÃƒ³n del animal:
+Información del animal:
 - ID/Caravana: ${pedido.animalId}
 - Nombre: ${pedido.animalNombre}
 - Propietario: ${pedido.propietario}
@@ -714,7 +714,7 @@ InformaciÃƒ³n del animal:
 Saludos cordiales,
 ${user?.username || 'Equipo GPDAN'}
 GPDAN Argentina
-TelÃƒ©fono: [COMPLETAR]
+Teléfono: [COMPLETAR]
 Email: ${remitente}` :
       `Estimado/a cliente,
 
@@ -725,7 +725,7 @@ Nos comunicamos desde GPDAN Argentina.
 Saludos cordiales,
 ${user?.username || 'Equipo GPDAN'}
 GPDAN Argentina
-TelÃƒ©fono: [COMPLETAR]
+Teléfono: [COMPLETAR]
 Email: ${remitente}`;
 
     // Crear enlace mailto para abrir Outlook
@@ -766,7 +766,7 @@ Email: ${remitente}`;
     try {
       setLoading(true);
 
-      // Obtener informaciÃƒ³n del cliente
+      // Obtener información del cliente
       const cliente = pedido.cliente || { empresa: 'Cliente', email: 'N/A' };
 
       // Generar PDF usando el servicio con todos los pedidos para estadÃƒ­sticas
@@ -788,13 +788,13 @@ Email: ${remitente}`;
     try {
       setLoading(true);
 
-      // Verificar que el pedido tenga informaciÃƒ³n del animal
+      // Verificar que el pedido tenga información del animal
       if (!pedido.animalId) {
-        setMessage('Este pedido no tiene informaciÃƒ³n del animal');
+        setMessage('Este pedido no tiene información del animal');
         return;
       }
 
-      // Obtener informaciÃƒ³n del cliente
+      // Obtener información del cliente
       const cliente = pedido.cliente || { empresa: 'Cliente', email: 'N/A' };
 
       // Generar ficha del animal con estadÃƒ­sticas
@@ -954,7 +954,7 @@ Email: ${remitente}`;
           'Cliente',
           'Empresa',
           'Email',
-          'TelÃƒ©fono',
+          'Teléfono',
           'Fecha Pedido',
           'Fecha Deseada',
           'Estado',
@@ -1050,7 +1050,7 @@ Email: ${remitente}`;
     try {
       const pedidosCerrados = await pedidoService.cerrarPedidosVencidos();
       if (pedidosCerrados > 0) {
-        console.log(`Ã¢Å“... ${pedidosCerrados} pedidos cerrados automÃƒ¡ticamente`);
+        console.log(`Ã¢Å“... ${pedidosCerrados} pedidos cerrados automáticamente`);
         // Refrescar datos
         if (!useFirebase) {
           fetchPedidos();
@@ -1068,8 +1068,8 @@ Email: ${remitente}`;
     try {
       const recordatoriosEnviados = await pedidoService.verificarRecordatoriosConfirmacion();
       if (recordatoriosEnviados > 0) {
-        console.log(`Ã°Å¸"§ ${recordatoriosEnviados} recordatorios de confirmaciÃƒ³n enviados`);
-        // Los datos se actualizarÃƒ¡n automÃƒ¡ticamente por Firebase listeners
+        console.log(`📦"§ ${recordatoriosEnviados} recordatorios de confirmación enviados`);
+        // Los datos se actualizarÃƒ¡n automáticamente por Firebase listeners
       }
     } catch (error) {
       console.error('Error enviando recordatorios:', error);
@@ -1101,11 +1101,11 @@ Email: ${remitente}`;
     setOperadorActivo(operador);
     localStorage.setItem('operadorActivo', JSON.stringify(operador));
     setShowOperadorSelector(false);
-    setMessage(`Ã¢Å“... SesiÃƒ³n iniciada como ${operador.nombre}`);
+    setMessage(`Ã¢Å“... Sesión iniciada como ${operador.nombre}`);
   };
 
   const cargarEstadisticasOperadores = () => {
-    // Simular estadÃƒ­sticas de operadores (en producciÃƒ³n vendrÃƒ­a de Firebase)
+    // Simular estadÃƒ­sticas de operadores (en producción vendrÃƒ­a de Firebase)
     const stats = {
       op1: { muestrasHoy: 23, muestrasTotal: 456, promedioTiempo: 12.5 },
       op2: { muestrasHoy: 50, muestrasTotal: 892, promedioTiempo: 8.3 },
@@ -1128,7 +1128,7 @@ Email: ${remitente}`;
         tiempoProceso: Math.random() * 20 + 5 // Simular tiempo de proceso
       };
       
-      // En producciÃƒ³n, esto se guardarÃƒ­a en Firebase
+      // En producción, esto se guardarÃƒ­a en Firebase
       console.log('Muestra registrada:', registro);
       
       // Actualizar estadÃƒ­sticas locales
@@ -1315,15 +1315,15 @@ Email: ${remitente}`;
     try {
       const animalesActualizados = await animalService.actualizarDatosDiarios();
       if (animalesActualizados > 0) {
-        console.log(`Ã¢Å“... ${animalesActualizados} animales actualizados automÃƒ¡ticamente`);
+        console.log(`Ã¢Å“... ${animalesActualizados} animales actualizados automáticamente`);
         setUltimaActualizacionAnimales(new Date());
         // Refrescar lista de animales
         fetchAnimales();
-        setMessage(`Ã¢Å“... Datos de ${animalesActualizados} animales actualizados automÃƒ¡ticamente`);
+        setMessage(`Ã¢Å“... Datos de ${animalesActualizados} animales actualizados automáticamente`);
         setTimeout(() => setMessage(''), 3000);
       }
     } catch (error) {
-      console.error('Error en actualizaciÃƒ³n automÃƒ¡tica de animales:', error);
+      console.error('Error en actualización automática de animales:', error);
     }
   };
 
@@ -1352,7 +1352,7 @@ Email: ${remitente}`;
       
       // Preguntar si quiere generar PDF con QR
       const generarPDF = window.confirm(
-        `Animal "${animalData.nombre}" creado exitosamente.¿Desea generar el PDF con cÃƒ³digo QR ahora?`
+        `Animal "${animalData.nombre}" creado exitosamente.¿Desea generar el PDF con código QR ahora?`
       );
       
       if (generarPDF) {
@@ -1380,7 +1380,7 @@ Email: ${remitente}`;
     }
   };
 
-  // FunciÃƒ³n para generar PDF del animal reciÃƒ©n creado
+  // Función para generar PDF del animal recién creado
   const generarPDFAnimalCreado = async (animalData) => {
     try {
       setLoading(true);
@@ -1418,13 +1418,13 @@ Email: ${remitente}`;
       
     } catch (error) {
       console.error('Error generando PDF del animal:', error);
-      setMessage(`Ã¢Å¡ Ã¯¸ Animal creado exitosamente, pero error al generar PDF: ${error.message}`);
+      setMessage(`⚠️ Ã¯¸ Animal creado exitosamente, pero error al generar PDF: ${error.message}`);
     } finally {
       setLoading(false);
     }
   };
 
-  // FunciÃƒ³n para actualizar perfil del usuario
+  // Función para actualizar perfil del usuario
   const actualizarPerfil = async (e) => {
     e.preventDefault();
     setLoading(true);
@@ -1495,7 +1495,7 @@ Email: ${remitente}`;
   const abrirEmailModal = (cliente, pedido = null) => {
     setEmailModal({ show: true, cliente, pedido });
     setEmailContent({
-      asunto: pedido ? `ActualizaciÃƒ³n de Pedido ${pedido.numeroPedido}` : 'ComunicaciÃƒ³n GPDAN',
+      asunto: pedido ? `Actualización de Pedido ${pedido.numeroPedido}` : 'Comunicación GPDAN',
       mensaje: pedido ?
         `Estimado/a cliente,Le informamos sobre el estado de su pedido ${pedido.numeroPedido}.Saludos cordiales,Equipo GPDAN` :
         `Estimado/a cliente,Nos comunicamos desde GPDAN Argentina.Saludos cordiales,Equipo GPDAN`
@@ -1551,7 +1551,7 @@ Email: ${remitente}`;
 
   const anularPedido = async (pedidoId, motivo) => {
     if (!motivo.trim()) {
-      setMessage('Debe especificar el motivo de anulaciÃƒ³n');
+      setMessage('Debe especificar el motivo de anulación');
       return;
     }
 
@@ -1647,7 +1647,7 @@ Email: ${remitente}`;
           pedidoId: pedidoId,
           data: updates
         });
-        setMessage('Pedido actualizado (se sincronizarÃƒ¡ cuando haya conexiÃƒ³n)');
+        setMessage('Pedido actualizado (se sincronizará cuando haya conexión)');
       }
 
       setSelectedPedido(null);
@@ -1671,7 +1671,7 @@ Email: ${remitente}`;
           pedidoId: pedidoId,
           data: updates
         });
-        setMessage('Sin conexiÃƒ³n - cambios guardados para sincronizar');
+        setMessage('Sin conexión - cambios guardados para sincronizar');
       } else {
         setMessage('Error al actualizar pedido');
       }
@@ -1686,10 +1686,10 @@ Email: ${remitente}`;
     // Marcar tiempo de salida del laboratorio cuando el pedido sale
     if (['en_viaje', 'enviado', 'entregado'].includes(nuevoEstado) && !pedido.tiempoSalidaLab) {
       updates.tiempoSalidaLab = new Date();
-      updates.requiereConfirmacion = true; // Marcar que requiere confirmaciÃƒ³n del cliente
+      updates.requiereConfirmacion = true; // Marcar que requiere confirmación del cliente
     }
 
-    // Abrir modal de notificaciÃƒ³n para cambios de estado
+    // Abrir modal de notificación para cambios de estado
     if (['en_viaje'].includes(nuevoEstado)) {
       setNotificacionModal({ show: true, pedido: { ...pedido, estado: nuevoEstado } });
 
@@ -1699,7 +1699,7 @@ Email: ${remitente}`;
       };
 
       setMensajeNotificacion(mensajesPredeterminados[nuevoEstado] || '');
-      return; // No actualizar directamente, esperar confirmaciÃƒ³n del modal
+      return; // No actualizar directamente, esperar confirmación del modal
     }
 
     updatePedido(pedido._id, updates);
@@ -1712,7 +1712,7 @@ Email: ${remitente}`;
     // Marcar tiempo de salida del laboratorio cuando el pedido sale
     if (['en_viaje', 'enviado', 'entregado'].includes(pedido.estado) && !pedido.tiempoSalidaLab) {
       updates.tiempoSalidaLab = new Date();
-      updates.requiereConfirmacion = true; // Marcar que requiere confirmaciÃƒ³n del cliente
+      updates.requiereConfirmacion = true; // Marcar que requiere confirmación del cliente
     }
 
     setLoading(true);
@@ -1734,7 +1734,7 @@ Email: ${remitente}`;
       // Usar Firebase directamente
       await pedidoService.updatePedido(pedido._id || pedido.id, actionData);
       
-      // Enviar email de notificaciÃƒ³n al cliente
+      // Enviar email de notificación al cliente
       const clienteEmail = pedido.clienteInfo?.email || pedido.cliente?.email;
       if (clienteEmail && mensajeNotificacion) {
         emailService.notificarCambioEstado(pedido, pedido.estado, mensajeNotificacion, clienteEmail);
@@ -1742,7 +1742,7 @@ Email: ${remitente}`;
       
       setMessage(`Estado actualizado a "${getEstadoTexto(pedido.estado)}". Cliente notificado por email.`);
 
-      // Cerrar modal automÃƒ¡ticamente
+      // Cerrar modal automáticamente
       setNotificacionModal({ show: false, pedido: null });
       setMensajeNotificacion('');
     } catch (error) {
@@ -2300,7 +2300,7 @@ Email: ${remitente}`;
                           </div>
                         )}
 
-                        {/* InformaciÃƒ³n del Animal */}
+                        {/* Información del Animal */}
                         {pedido.animalId && (
                           <>
                             <div className="detail-section-title" style={{ gridColumn: '1 / -1' }}>
@@ -2391,7 +2391,7 @@ Email: ${remitente}`;
                             onClick={() => iniciarEdicionPedido(pedido)}
                             title="Modificar Pedido"
                           >
-                            Ã¢Å“Ã¯¸ Editar
+                            ✏️ Editar
                           </button>
 
                           {/* Selector de Prioridad */}
@@ -2408,7 +2408,7 @@ Email: ${remitente}`;
                           </select>
                         </div>
 
-                        {/* Formulario de EdiciÃƒ³n */}
+                        {/* Formulario de Edición */}
                         {editandoPedido === pedido._id && (
                           <div className="edicion-pedido">
                             <h5>Modificar Pedido {pedido.numeroPedido}</h5>
@@ -2454,7 +2454,7 @@ Email: ${remitente}`;
                                 <textarea
                                   value={motivoCambio}
                                   onChange={(e) => setMotivoCambio(e.target.value)}
-                                  placeholder="Explique el motivo de la modificaciÃƒ³n (ej: Cambio de fecha por disponibilidad de laboratorio, Ajuste de cantidad por stock, etc.)"
+                                  placeholder="Explique el motivo de la modificación (ej: Cambio de fecha por disponibilidad de laboratorio, Ajuste de cantidad por stock, etc.)"
                                   rows="3"
                                   required
                                 />
@@ -2486,7 +2486,7 @@ Email: ${remitente}`;
                                 <button
                                   className="btn btn-danger btn-sm"
                                   onClick={() => {
-                                    const motivo = prompt('Motivo de anulaciÃƒ³n:');
+                                    const motivo = prompt('Motivo de anulación:');
                                     if (motivo) anularPedido(pedido._id, motivo);
                                   }}
                                 >
@@ -2553,7 +2553,7 @@ Email: ${remitente}`;
                   </div>
 
                   <div className="reporte-card">
-                    <h3>DistribuciÃƒ³n por Raza</h3>
+                    <h3>Distribución por Raza</h3>
                     <div className="chart-container">
                       {Object.entries(reportes.estadisticasRaza).map(([raza, cantidad]) => (
                         <div key={raza} className="chart-bar">
@@ -2614,7 +2614,7 @@ Email: ${remitente}`;
                 </div>
 
                 <div className="clientes-stats">
-                  <h3>EstadÃƒ­sticas por Cliente</h3>
+                  <h3>Estadísticas por Cliente</h3>
                   <div className="clientes-grid">
                     {Object.entries(reportes.estadisticasCliente).map(([clienteId, stats]) => (
                       <div key={clienteId} className="cliente-card">
@@ -2715,7 +2715,7 @@ Email: ${remitente}`;
             ) : (
               <>
                 <div className="filtros-panel">
-                  <h3>Filtros de AnÃƒ¡lisis</h3>
+                  <h3>Filtros de Análisis</h3>
                   <div className="filtros-grid">
                     <div className="filtro-group">
                       <label>Fecha Inicio:</label>
@@ -2785,7 +2785,7 @@ Email: ${remitente}`;
                 <div className="grafico-panel">
                   <div className="grafico-controles">
                     <div className="control-group">
-                      <label>Tipo de GrÃƒ¡fico:</label>
+                      <label>Tipo de Gráfico:</label>
                       <select
                         value={tipoGrafico}
                         onChange={(e) => setTipoGrafico(e.target.value)}
@@ -2981,7 +2981,7 @@ Email: ${remitente}`;
         {activeTab === 'clientes' && user.role === 'admin' && (
           <div className="clientes-section">
             <div className="clientes-header">
-              <h3>GestiÃƒ³n de Clientes</h3>
+              <h3>Gestión de Clientes</h3>
               <div style={{ display: 'flex', gap: '10px' }}>
                 <button
                   className="btn btn-primary"
@@ -3015,7 +3015,7 @@ Email: ${remitente}`;
                       />
                     </div>
                     <div className="form-group">
-                      <label>RazÃƒ³n Social *</label>
+                      <label>Razón Social *</label>
                       <input
                         type="text"
                         value={nuevoCliente.razonSocial}
@@ -3050,7 +3050,7 @@ Email: ${remitente}`;
 
                   <div className="form-row">
                     <div className="form-group">
-                      <label>TelÃƒ©fono</label>
+                      <label>Teléfono</label>
                       <input
                         type="tel"
                         value={nuevoCliente.telefono}
@@ -3059,7 +3059,7 @@ Email: ${remitente}`;
                       />
                     </div>
                     <div className="form-group">
-                      <label>DirecciÃƒ³n</label>
+                      <label>Dirección</label>
                       <input
                         type="text"
                         value={nuevoCliente.direccion}
@@ -3089,7 +3089,7 @@ Email: ${remitente}`;
                       />
                     </div>
                     <div className="form-group">
-                      <label>CÃƒ³digo Postal</label>
+                      <label>Código Postal</label>
                       <input
                         type="text"
                         value={nuevoCliente.codigoPostal}
@@ -3108,11 +3108,11 @@ Email: ${remitente}`;
                         type="text"
                         value={nuevoCliente.contactoNombre}
                         onChange={(e) => setNuevoCliente({ ...nuevoCliente, contactoNombre: e.target.value })}
-                        placeholder="Juan PÃƒ©rez"
+                        placeholder="Juan Pérez"
                       />
                     </div>
                     <div className="form-group">
-                      <label>TelÃƒ©fono del Contacto</label>
+                      <label>Teléfono del Contacto</label>
                       <input
                         type="tel"
                         value={nuevoCliente.contactoTelefono}
@@ -3183,13 +3183,13 @@ Email: ${remitente}`;
 
                       <div className="cliente-detalles">
                         <div className="detalle-item">
-                          <strong>RazÃƒ³n Social:</strong> {cliente.razonSocial}
+                          <strong>Razón Social:</strong> {cliente.razonSocial}
                         </div>
                         <div className="detalle-item">
                           <strong>Email:</strong> {cliente.email}
                         </div>
                         <div className="detalle-item">
-                          <strong>TelÃƒ©fono:</strong> {cliente.telefono || 'No especificado'}
+                          <strong>Teléfono:</strong> {cliente.telefono || 'No especificado'}
                         </div>
                         <div className="detalle-item">
                           <strong>Usuario:</strong> {cliente.username}
@@ -3199,12 +3199,12 @@ Email: ${remitente}`;
                             <strong>🔑 Credenciales de Acceso:</strong>
                             <div className="credenciales-info">
                               <div><strong>Usuario:</strong> <code>{cliente.credencialesGeneradas.usuario}</code></div>
-                              <div><strong>ContraseÃƒ±a:</strong> <code>{cliente.credencialesGeneradas.password}</code></div>
+                              <div><strong>Contraseña:</strong> <code>{cliente.credencialesGeneradas.password}</code></div>
                             </div>
                           </div>
                         )}
                         <div className="detalle-item">
-                          <strong>UbicaciÃƒ³n:</strong> {cliente.ciudad}, {cliente.provincia}
+                          <strong>Ubicación:</strong> {cliente.ciudad}, {cliente.provincia}
                         </div>
                         {cliente.contactoNombre && (
                           <div className="detalle-item">
@@ -3235,10 +3235,10 @@ Email: ${remitente}`;
                         <button
                           className="btn btn-sm btn-danger"
                           onClick={async () => {
-                            const motivo = prompt('Ingrese el motivo de la eliminaciÃƒ³n:');
+                            const motivo = prompt('Ingrese el motivo de la eliminación:');
                             if (!motivo || motivo.trim().length === 0) {
                               if (motivo !== null) {
-                                setMessage('Ã¢Å’ Debe especificar un motivo de eliminaciÃƒ³n');
+                                setMessage('Ã¢Å’ Debe especificar un motivo de eliminación');
                               }
                               return;
                             }
@@ -3266,7 +3266,7 @@ Email: ${remitente}`;
                             }
                           }}
                         >
-                          Ã°Å¸-'Ã¯¸ Eliminar
+                          📦-'Ã¯¸ Eliminar
                         </button>
                       </div>
                     </div>
@@ -3360,11 +3360,11 @@ Email: ${remitente}`;
           </div>
         )}
 
-        {/* Tab de AnÃƒ¡lisis de Quejas */}
+        {/* Tab de Análisis de Quejas */}
         {activeTab === 'quejas' && user.role === 'admin' && (
           <div className="quejas-section">
             <div className="quejas-header">
-              <h3>AnÃƒ¡lisis de Quejas y SatisfacciÃƒ³n</h3>
+              <h3>Análisis de Quejas y Satisfacción</h3>
               <button
                 className="btn btn-primary"
                 onClick={fetchEstadisticasQuejas}
@@ -3397,7 +3397,7 @@ Email: ${remitente}`;
                       {estadisticasQuejas.totalPedidosCerrados > 0 ?
                         Math.round((estadisticasQuejas.pedidosSinQuejas / estadisticasQuejas.totalPedidosCerrados) * 100) : 0}%
                     </div>
-                    <div className="stat-label">SatisfacciÃƒ³n</div>
+                    <div className="stat-label">Satisfacción</div>
                   </div>
                 </div>
 
@@ -3418,7 +3418,7 @@ Email: ${remitente}`;
 
                 {/* Quejas por Cliente */}
                 <div className="quejas-por-cliente">
-                  <h4>AnÃƒ¡lisis por Cliente</h4>
+                  <h4>Análisis por Cliente</h4>
                   <div className="clientes-quejas-list">
                     {Object.entries(estadisticasQuejas.quejasPorCliente)
                       .sort(([, a], [, b]) => (b.conQuejas / b.total) - (a.conQuejas / a.total))
@@ -3441,7 +3441,7 @@ Email: ${remitente}`;
                               }}
                             ></div>
                             <span className="satisfaccion-text">
-                              {Math.round(((stats.total - stats.conQuejas) / stats.total) * 100)}% satisfacciÃƒ³n
+                              {Math.round(((stats.total - stats.conQuejas) / stats.total) * 100)}% satisfacción
                             </span>
                           </div>
                         </div>
@@ -3474,7 +3474,7 @@ Email: ${remitente}`;
                   )}
                 </div>
 
-                {/* EstadÃƒ­sticas por Mes */}
+                {/* Estadísticas por Mes */}
                 <div className="quejas-por-mes">
                   <h4>Tendencia Mensual</h4>
                   <div className="meses-grid">
@@ -3488,7 +3488,7 @@ Email: ${remitente}`;
                             <div>Total: {stats.total}</div>
                             <div>Quejas: {stats.conQuejas}</div>
                             <div className="satisfaccion-mes">
-                              {Math.round(((stats.total - stats.conQuejas) / stats.total) * 100)}% satisfacciÃƒ³n
+                              {Math.round(((stats.total - stats.conQuejas) / stats.total) * 100)}% satisfacción
                             </div>
                           </div>
                         </div>
@@ -3500,18 +3500,18 @@ Email: ${remitente}`;
           </div>
         )}
 
-        {/* Tab de GrÃƒ¡ficos Personalizados */}
+        {/* Tab de Gráficos Personalizados */}
         {activeTab === 'graficos' && user.role === 'admin' && (
           <div className="graficos-section">
             <div className="graficos-header">
-              <h3>GrÃƒ¡ficos Personalizados</h3>
+              <h3>Gráficos Personalizados</h3>
               <div className="graficos-actions">
                 <button
                   className="btn btn-primary"
                   onClick={generarDatosGrafico}
                   disabled={loading}
                 >
-                  📊  Generar GrÃƒ¡fico
+                  📊  Generar Gráfico
                 </button>
                 {datosGrafico && (
                   <button
@@ -3525,13 +3525,13 @@ Email: ${remitente}`;
             </div>
 
             <div className="graficos-content">
-              {/* Panel de ConfiguraciÃƒ³n */}
+              {/* Panel de Configuración */}
               <div className="config-panel">
-                <h4>ConfiguraciÃƒ³n del GrÃƒ¡fico</h4>
+                <h4>Configuración del Gráfico</h4>
 
                 <div className="config-grid">
                   <div className="config-group">
-                    <label>Tipo de GrÃƒ¡fico:</label>
+                    <label>Tipo de Gráfico:</label>
                     <select
                       value={graficoConfig.tipo}
                       onChange={(e) => setGraficoConfig({ ...graficoConfig, tipo: e.target.value })}
@@ -3555,7 +3555,7 @@ Email: ${remitente}`;
                       <option value="pedidos-por-estado">Pedidos por Estado</option>
                       <option value="pedidos-por-mes">Pedidos por Mes</option>
                       <option value="dosis-por-mes">Dosis por Mes</option>
-                      <option value="satisfaccion-por-cliente">SatisfacciÃƒ³n por Cliente</option>
+                      <option value="satisfaccion-por-cliente">Satisfacción por Cliente</option>
                     </select>
                   </div>
 
@@ -3611,7 +3611,7 @@ Email: ${remitente}`;
                 </div>
               </div>
 
-              {/* Ãƒrea del GrÃƒ¡fico */}
+              {/* Ãƒrea del Gráfico */}
               {datosGrafico ? (
                 <div className="grafico-container">
                   <div className="grafico-header">
@@ -3626,7 +3626,7 @@ Email: ${remitente}`;
                     </div>
                   </div>
 
-                  {/* GrÃƒ¡fico Visual */}
+                  {/* Gráfico Visual */}
                   <div className="grafico-visual">
                     {graficoConfig.tipo === 'barras' && (
                       <div className="grafico-barras">
@@ -3826,16 +3826,16 @@ Email: ${remitente}`;
               ) : (
                 <div className="no-grafico">
                   <div className="no-grafico-content">
-                    <h4>📊  Generador de GrÃƒ¡ficos</h4>
-                    <p>Configure los parÃƒ¡metros arriba y haga clic en "Generar GrÃƒ¡fico" para visualizar sus datos.</p>
+                    <h4>📊  Generador de Gráficos</h4>
+                    <p>Configure los parÃƒ¡metros arriba y haga clic en "Generar Gráfico" para visualizar sus datos.</p>
                     <div className="grafico-ejemplos">
                       <h5>Tipos de anÃƒ¡lisis disponibles:</h5>
                       <ul>
                         <li><strong>Por Cliente:</strong> Analice pedidos y dosis por cliente</li>
-                        <li><strong>Por Raza:</strong> DistribuciÃƒ³n de pedidos por tipo de raza</li>
+                        <li><strong>Por Raza:</strong> Distribución de pedidos por tipo de raza</li>
                         <li><strong>Por Estado:</strong> Estado actual de los pedidos</li>
-                        <li><strong>Temporal:</strong> EvoluciÃƒ³n mensual de pedidos y dosis</li>
-                        <li><strong>SatisfacciÃƒ³n:</strong> Nivel de satisfacciÃƒ³n por cliente</li>
+                        <li><strong>Temporal:</strong> Evolución mensual de pedidos y dosis</li>
+                        <li><strong>Satisfacción:</strong> Nivel de satisfacción por cliente</li>
                       </ul>
                     </div>
                   </div>
@@ -3845,7 +3845,7 @@ Email: ${remitente}`;
           </div>
         )}
 
-        {/* Tab de GestiÃƒ³n de Animales removido - funcionalidad disponible en sidebar */}
+        {/* Tab de Gestión de Animales removido - funcionalidad disponible en sidebar */}
           <div className="animales-section">
             <div className="animales-header">
               <h3>Gestión de Animales</h3>
@@ -3855,7 +3855,7 @@ Email: ${remitente}`;
                   onClick={() => setShowAnimalForm(!showAnimalForm)}
                   disabled={loading}
                 >
-                  {showAnimalForm ? 'Ã¢Å’ Cancelar' : 'Ã¢Å¾-  Nuevo Animal'}
+                  {showAnimalForm ? '❌ Cancelar' : '➕ Nuevo Animal'}
                 </button>
                 <button
                   className="btn btn-secondary"
@@ -3876,7 +3876,7 @@ Email: ${remitente}`;
                   onClick={procesarAnimalesEnPedidos}
                   disabled={loading}
                 >
-                  Ã°Å¸· Procesar desde Pedidos
+                  📦 Procesar desde Pedidos
                 </button>
               </div>
             </div>
@@ -3884,12 +3884,12 @@ Email: ${remitente}`;
             {ultimaActualizacionAnimales && (
               <div className="actualizacion-info">
                 <span className="info-icon">Ã¢â€ž¹Ã¯¸</span>
-                <span>ÃƒÅ¡ltima actualizaciÃƒ³n automÃƒ¡tica: {ultimaActualizacionAnimales.toLocaleString('es-AR')}</span>
+                <span>Última actualización automática: {ultimaActualizacionAnimales.toLocaleString('es-AR')}</span>
               </div>
             )}
 
             <div className="animales-content">
-              {/* EstadÃƒ­sticas Generales */}
+              {/* Estadísticas Generales */}
               <div className="animales-stats">
                 <div className="stat-card">
                   <div className="stat-number">{animales.length}</div>
@@ -4029,12 +4029,12 @@ Email: ${remitente}`;
                 {animales.length === 0 ? (
                   <div className="no-animales">
                     <p>No hay animales registrados.</p>
-                    <p>Los animales se registran automÃƒ¡ticamente cuando se crean pedidos con informaciÃƒ³n del animal.</p>
+                    <p>Los animales se registran automáticamente cuando se crean pedidos con información del animal.</p>
                     <button
                       className="btn btn-primary"
                       onClick={procesarAnimalesEnPedidos}
                     >
-                      Ã°Å¸· Procesar Animales desde Pedidos Existentes
+                      📦· Procesar Animales desde Pedidos Existentes
                     </button>
                   </div>
                 ) : (
@@ -4087,7 +4087,7 @@ Email: ${remitente}`;
                           )}
 
                           <div className="detail-row">
-                            <span className="detail-label">ÃƒÅ¡ltima ActualizaciÃƒ³n:</span>
+                            <span className="detail-label">Última Actualización:</span>
                             <span className="detail-value">
                               {animal.fechaUltimaActualizacion ?
                                 animal.fechaUltimaActualizacion.toLocaleDateString('es-AR') :
@@ -4103,19 +4103,19 @@ Email: ${remitente}`;
                             onClick={async () => {
                               try {
                                 const stats = await animalService.getEstadisticasCrecimiento(animal.animalId);
-                                console.log('EstadÃƒ­sticas de crecimiento:', stats);
-                                setMessage(`EstadÃƒ­sticas de ${animal.animalId}: ${stats?.totalExtracciones || 0} extracciones`);
+                                console.log('Estadísticas de crecimiento:', stats);
+                                setMessage(`Estadísticas de ${animal.animalId}: ${stats?.totalExtracciones || 0} extracciones`);
                                 setTimeout(() => setMessage(''), 3000);
                               } catch (error) {
                                 setMessage('Error obteniendo estadÃƒ­sticas');
                               }
                             }}
                           >
-                            Ã°Å¸"Ë† Ver EstadÃƒ­sticas
+                            📦"Ë† Ver Estadísticas
                           </button>
                         </div>
 
-                        {/* Indicador de actualizaciÃƒ³n */}
+                        {/* Indicador de actualización */}
                         <div className="animal-status">
                           {(() => {
                             const ultimaActualizacion = animal.fechaUltimaActualizacion || new Date(0);
@@ -4136,19 +4136,19 @@ Email: ${remitente}`;
                 )}
               </div>
 
-              {/* InformaciÃƒ³n sobre ActualizaciÃƒ³n AutomÃƒ¡tica */}
+              {/* Información sobre Actualización AutomÃƒ¡tica */}
               <div className="info-automatica">
-                <h4>Ã°Å¸¤- ActualizaciÃƒ³n AutomÃƒ¡tica de Datos</h4>
+                <h4>📦¤- Actualización AutomÃƒ¡tica de Datos</h4>
                 <div className="info-content">
                   <div className="info-item">
-                    <strong>Frecuencia:</strong> Los datos se actualizan automÃƒ¡ticamente cada 12 horas
+                    <strong>Frecuencia:</strong> Los datos se actualizan automáticamente cada 12 horas
                   </div>
                   <div className="info-item">
                     <strong>Datos Actualizados:</strong>
                     <ul>
                       <li>Edad en dÃƒ­as y meses (calculada desde fecha de nacimiento)</li>
                       <li>Peso estimado (basado en curvas de crecimiento por raza)</li>
-                      <li>Estado de desarrollo (lechÃƒ³n, destete, crecimiento, engorde, adulto)</li>
+                      <li>Estado de desarrollo (lechón, destete, crecimiento, engorde, adulto)</li>
                     </ul>
                   </div>
                   <div className="info-item">
@@ -4160,7 +4160,7 @@ Email: ${remitente}`;
                     </ul>
                   </div>
                   <div className="info-item">
-                    <strong>Registro AutomÃƒ¡tico:</strong> Los animales se registran automÃƒ¡ticamente cuando se crean pedidos con informaciÃƒ³n del animal
+                    <strong>Registro Automático:</strong> Los animales se registran automáticamente cuando se crean pedidos con información del animal
                   </div>
                 </div>
               </div>
@@ -4228,7 +4228,7 @@ Email: ${remitente}`;
           </div>
         )}
 
-        {/* Modal de NotificaciÃƒ³n de Estado */}
+        {/* Modal de Notificación de Estado */}
         {notificacionModal.show && (
           <div className="modal-overlay">
             <div className="modal-content">
@@ -4272,7 +4272,7 @@ Email: ${remitente}`;
                   <h6>Vista Previa del Email:</h6>
                   <div className="email-preview">
                     <div className="email-header">
-                      <strong>Asunto:</strong> ActualizaciÃƒ³n de Pedido {notificacionModal.pedido?.numeroPedido}
+                      <strong>Asunto:</strong> Actualización de Pedido {notificacionModal.pedido?.numeroPedido}
                     </div>
                     <div className="email-body">
                       <p>Estimado/a cliente,</p>
@@ -4290,7 +4290,7 @@ Email: ${remitente}`;
                     onClick={confirmarCambioEstado}
                     disabled={loading || !mensajeNotificacion.trim()}
                   >
-                    {loading ? 'Enviando...' : 'Ã°Å¸"§ Confirmar y Notificar'}
+                    {loading ? 'Enviando...' : '📦"§ Confirmar y Notificar'}
                   </button>
                   <button
                     className="btn btn-secondary"
@@ -4317,7 +4317,7 @@ Email: ${remitente}`;
         <div className="modal-overlay">
           <div className="modal-content perfil-modal">
             <div className="modal-header">
-              <h4>⚙️ ConfiguraciÃƒ³n de Perfil</h4>
+              <h4>⚙️ Configuración de Perfil</h4>
               <button 
                 className="modal-close"
                 onClick={() => setShowPerfilModal(false)}
@@ -4328,7 +4328,7 @@ Email: ${remitente}`;
             
             <form onSubmit={actualizarPerfil} className="perfil-form">
               <div className="form-section">
-                <h5>Ã°Å¸'¤ InformaciÃƒ³n Personal</h5>
+                <h5>📦'¤ Información Personal</h5>
                 
                 <div className="form-group">
                   <label>Nombre Completo:</label>
@@ -4336,7 +4336,7 @@ Email: ${remitente}`;
                     type="text"
                     value={perfilData.nombre}
                     onChange={(e) => setPerfilData({...perfilData, nombre: e.target.value})}
-                    placeholder="Ej: Juan PÃƒ©rez"
+                    placeholder="Ej: Juan Pérez"
                     required
                   />
                 </div>
@@ -4356,7 +4356,7 @@ Email: ${remitente}`;
                 </div>
                 
                 <div className="form-group">
-                  <label>TelÃƒ©fono:</label>
+                  <label>Teléfono:</label>
                   <input
                     type="tel"
                     value={perfilData.telefono}
@@ -4367,7 +4367,7 @@ Email: ${remitente}`;
               </div>
               
               <div className="form-section">
-                <h5>Ã°Å¸"§ ConfiguraciÃƒ³n de Notificaciones</h5>
+                <h5>📦"§ Configuración de Notificaciones</h5>
                 <div className="info-box">
                   <p><strong>Email configurado:</strong> {perfilData.email || 'No configurado'}</p>
                   <p><strong>Uso:</strong> Notificaciones de cambios de estado, reportes automÃƒ¡ticos</p>
