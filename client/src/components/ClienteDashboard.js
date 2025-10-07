@@ -56,7 +56,38 @@ const ClienteDashboard = ({ user, onLogout }) => {
   const razas = todasLasRazas;
 
   // Funciones auxiliares
-  const getUserConfig = () => {
+  const getUserConfig = async () => {
+    try {
+      // Primero intentar obtener la configuración del servidor
+      if (user?.id) {
+        const userData = await userService.getUser(user.id);
+        if (userData?.configPedido) {
+          // Actualizar localStorage con la configuración del servidor
+          const uLocal = JSON.parse(localStorage.getItem('user')) || {};
+          localStorage.setItem('user', JSON.stringify({ ...uLocal, configPedido: userData.configPedido }));
+          return userData.configPedido;
+        }
+      }
+      
+      // Fallback a localStorage si no se puede obtener del servidor
+      const userData = JSON.parse(localStorage.getItem('user')) || {};
+      return userData.configPedido || {
+        diasLlegadaActivos: ['lunes', 'martes', 'sabado'],
+        anticipacionHoras: 24
+      };
+    } catch (error) {
+      console.error('Error obteniendo configuración del servidor:', error);
+      // Fallback a localStorage en caso de error
+      const userData = JSON.parse(localStorage.getItem('user')) || {};
+      return userData.configPedido || {
+        diasLlegadaActivos: ['lunes', 'martes', 'sabado'],
+        anticipacionHoras: 24
+      };
+    }
+  };
+
+  // Versión síncrona para casos donde no se puede usar async
+  const getUserConfigSync = () => {
     const userData = JSON.parse(localStorage.getItem('user')) || {};
     return userData.configPedido || {
       diasLlegadaActivos: ['lunes', 'martes', 'sabado'],
@@ -86,7 +117,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
     }
     
     const hoy = new Date();
-    const config = getUserConfig();
+    const config = getUserConfigSync();
     
     // Verificar anticipación mínima
     const horasAnticipacion = config.anticipacionHoras || 24;
@@ -177,7 +208,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
       // Si auto-repeticiÃƒ³n estÃƒ¡ habilitada, guardar plantilla en el usuario
       try {
         if (autoRepetir) {
-          const cfg = getUserConfig();
+          const cfg = getUserConfigSync();
           const nuevaCfg = {
             ...cfg,
             autoRepetir: true,
@@ -370,6 +401,22 @@ const ClienteDashboard = ({ user, onLogout }) => {
       setLoading(false);
     }
   };
+
+  // useEffect para cargar configuración actualizada del servidor
+  useEffect(() => {
+    const cargarConfiguracion = async () => {
+      try {
+        await getUserConfig();
+        console.log('Configuración actualizada desde el servidor');
+      } catch (error) {
+        console.error('Error cargando configuración:', error);
+      }
+    };
+    
+    if (user?.id) {
+      cargarConfiguracion();
+    }
+  }, [user?.id]);
 
   // useEffect para cargar pedidos al montar el componente
   useEffect(() => {
@@ -673,7 +720,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
                   min={new Date().toISOString().split('T')[0]}
                 />
                 <small style={{ color: '#666' }}>
-                  Dias habilitados: {(getUserConfig().diasLlegadaActivos || []).join(', ')}. Anticipacion minima: {getUserConfig().anticipacionHoras} hs.
+                  Dias habilitados: {(getUserConfigSync().diasLlegadaActivos || []).join(', ')}. Anticipacion minima: {getUserConfigSync().anticipacionHoras} hs.
                 </small>
               </div>
 
