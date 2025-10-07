@@ -18,6 +18,7 @@ const LaboratorioDashboard = ({ user, onLogout }) => {
   const [activeTab, setActiveTab] = useState('pedidos');
   const [reportes, setReportes] = useState(null);
   const [analisisData, setAnalisisData] = useState(null);
+  const [showSystemTools, setShowSystemTools] = useState(false);
   const [filtrosAnalisis, setFiltrosAnalisis] = useState({
     fechaInicio: '',
     fechaFin: '',
@@ -517,6 +518,50 @@ const LaboratorioDashboard = ({ user, onLogout }) => {
           estados: ['pendiente', 'en_proceso', 'listo', 'enviado', 'entregado', 'recibido']
         }
       });
+    }
+  };
+
+  // Funciones de herramientas del sistema
+  const handleVerifyUsers = async () => {
+    setLoading(true);
+    setMessage('');
+    
+    try {
+      const result = await userService.verifySystemUsers();
+      
+      if (result.allPresent) {
+        setMessage(`✅ Todos los usuarios del sistema están presentes (${result.present.length})`);
+      } else {
+        setMessage(`⚠️ Faltan ${result.missing.length} usuarios. Presentes: ${result.present.length}`);
+      }
+      
+    } catch (error) {
+      console.error('Error verificando usuarios:', error);
+      setMessage(`❌ Error verificando usuarios: ${error.message}`);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleCreateSystemUsers = async () => {
+    setLoading(true);
+    setMessage('');
+    
+    try {
+      console.log('🔧 Iniciando creación de usuarios del sistema...');
+      const result = await userService.createSystemUsers();
+      
+      if (result.created > 0) {
+        setMessage(`✅ ${result.created} usuarios creados exitosamente. ${result.skipped} ya existían.`);
+      } else {
+        setMessage(`ℹ️ Todos los usuarios ya existían (${result.total} usuarios verificados).`);
+      }
+      
+    } catch (error) {
+      console.error('Error creando usuarios:', error);
+      setMessage(`❌ Error creando usuarios: ${error.message}`);
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -1783,11 +1828,6 @@ Email: ${remitente}`;
           </div>
           <div className="user-info">
             <span>Bienvenido, {user.username}</span>
-            {operadorActivo && (
-              <span className="operador-info">
-                👤 {operadorActivo.nombre} ({operadorActivo.turno})
-              </span>
-            )}
             <button 
               onClick={() => setShowPerfilModal(true)} 
               className="btn btn-secondary"
@@ -4348,6 +4388,43 @@ Email: ${remitente}`;
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+    </>
+      )}
+
+      {/* Modal de Herramientas del Sistema */}
+      {showSystemTools && (
+        <div className="modal-overlay">
+          <div className="modal">
+            <div className="modal-header">
+              <h3>🔧 Herramientas del Sistema</h3>
+              <button 
+                onClick={() => setShowSystemTools(false)}
+                className="btn btn-secondary"
+              >
+                ❌ Cerrar
+              </button>
+            </div>
+            <div className="modal-body">
+              <div style={{ display: 'flex', gap: '10px', flexDirection: 'column' }}>
+                <button
+                  onClick={handleVerifyUsers}
+                  disabled={loading}
+                  className="btn btn-info"
+                >
+                  {loading ? 'Verificando...' : '🔍 Verificar Usuarios'}
+                </button>
+                <button
+                  onClick={handleCreateSystemUsers}
+                  disabled={loading}
+                  className="btn btn-success"
+                >
+                  {loading ? 'Creando...' : '➕ Crear Usuarios'}
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}

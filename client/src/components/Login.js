@@ -130,24 +130,6 @@ const Login = ({ onLogin }) => {
           {loading ? 'Ingresando...' : 'Ingresar'}
         </button>
 
-        {/* Herramientas del sistema */}
-        <div style={{ marginTop: '20px', textAlign: 'center' }}>
-          <button 
-            type="button"
-            onClick={() => setShowSystemTools(!showSystemTools)}
-            style={{ 
-              background: 'none', 
-              border: 'none', 
-              color: '#666', 
-              fontSize: '12px', 
-              cursor: 'pointer',
-              textDecoration: 'underline'
-            }}
-          >
-            {showSystemTools ? 'Ocultar herramientas' : 'Herramientas del sistema'}
-          </button>
-        </div>
-
         {showSystemTools && (
           <div style={{ marginTop: '15px', display: 'flex', gap: '10px', flexDirection: 'column' }}>
             <button
