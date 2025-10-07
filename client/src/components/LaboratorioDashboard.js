@@ -4428,7 +4428,6 @@ Email: ${remitente}`;
           </div>
         </div>
       )}
-    </>
   );
 };
 
