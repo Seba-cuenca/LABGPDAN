@@ -812,7 +812,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
                       className="btn btn-info btn-sm"
                       onClick={() => verSeguimiento(pedido)}
                     >
-                      Ã°Å¸" Ver Seguimiento
+                      🔍 Ver seguimiento
                     </button>
                     
                     {(pedido.estado === 'entregado' || pedido.estado === 'en_viaje') && !pedido.pedidoCerrado && (
@@ -831,7 +831,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
                         onClick={() => eliminarPedido(pedido)}
                         title="Eliminar pedido (solo disponible antes del procesamiento)"
                       >
-                        Ã°Å¸-'Ã¯¸ Eliminar
+                        🗑️ Eliminar
                       </button>
                     )}
                     

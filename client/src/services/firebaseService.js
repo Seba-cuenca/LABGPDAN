@@ -217,6 +217,34 @@ export const pedidoService = {
         }
         // Para clientes: siempre mostrar sus propios pedidos
         
+        // Función helper para convertir fechas de Firebase
+        function convertirFechaFirebase(fecha) {
+          if (!fecha) return null;
+          
+          // Si es un timestamp de Firebase
+          if (fecha.toDate && typeof fecha.toDate === 'function') {
+            return fecha.toDate();
+          }
+          
+          // Si es un serverTimestamp
+          if (fecha._methodName === 'serverTimestamp') {
+            return new Date();
+          }
+          
+          // Si ya es una fecha
+          if (fecha instanceof Date) {
+            return fecha;
+          }
+          
+          // Si es string, intentar convertir
+          if (typeof fecha === 'string') {
+            const fechaConvertida = new Date(fecha);
+            return isNaN(fechaConvertida.getTime()) ? null : fechaConvertida;
+          }
+          
+          return null;
+        }
+        
         return {
           id: doc.id,
           _id: doc.id, // Compatibilidad
@@ -224,15 +252,11 @@ export const pedidoService = {
           ...data,
           esVisible,
           // Convertir timestamps de Firebase a fechas - MEJORADO
-          createdAt: data.createdAt?.toDate ? data.createdAt.toDate() : 
-                    (data.createdAt?._methodName === 'serverTimestamp' ? new Date() : data.createdAt),
-          updatedAt: data.updatedAt?.toDate ? data.updatedAt.toDate() : 
-                    (data.updatedAt?._methodName === 'serverTimestamp' ? new Date() : data.updatedAt),
-          fechaPedido: data.fechaPedido?.toDate ? data.fechaPedido.toDate() : 
-                      (data.fechaPedido?._methodName === 'serverTimestamp' ? new Date() : data.fechaPedido),
-          fechaLlegadaDeseada: data.fechaLlegadaDeseada?.toDate ? data.fechaLlegadaDeseada.toDate() : 
-                              (data.fechaLlegadaDeseada?._methodName === 'serverTimestamp' ? new Date() : data.fechaLlegadaDeseada),
-          fechaProcesamiento: fechaProcesamiento
+          createdAt: convertirFechaFirebase(data.createdAt),
+          updatedAt: convertirFechaFirebase(data.updatedAt),
+          fechaPedido: convertirFechaFirebase(data.fechaPedido),
+          fechaLlegadaDeseada: convertirFechaFirebase(data.fechaLlegadaDeseada),
+          fechaProcesamiento: convertirFechaFirebase(data.fechaProcesamiento)
         };
       });
 
@@ -419,18 +443,43 @@ export const pedidoService = {
         const pedidos = [];
         querySnapshot.forEach((doc) => {
           const data = doc.data();
+          
+          // Función helper para convertir fechas de Firebase
+          function convertirFechaFirebase(fecha) {
+            if (!fecha) return null;
+            
+            // Si es un timestamp de Firebase
+            if (fecha.toDate && typeof fecha.toDate === 'function') {
+              return fecha.toDate();
+            }
+            
+            // Si es un serverTimestamp
+            if (fecha._methodName === 'serverTimestamp') {
+              return new Date();
+            }
+            
+            // Si ya es una fecha
+            if (fecha instanceof Date) {
+              return fecha;
+            }
+            
+            // Si es string, intentar convertir
+            if (typeof fecha === 'string') {
+              const fechaConvertida = new Date(fecha);
+              return isNaN(fechaConvertida.getTime()) ? null : fechaConvertida;
+            }
+            
+            return null;
+          }
+          
           const pedido = {
             id: doc.id,
             ...data,
             // Convertir timestamps de Firebase a fechas - MEJORADO
-            createdAt: data.createdAt?.toDate ? data.createdAt.toDate() : 
-                      (data.createdAt?._methodName === 'serverTimestamp' ? new Date() : data.createdAt),
-            fechaPedido: data.fechaPedido?.toDate ? data.fechaPedido.toDate() : 
-                        (data.fechaPedido?._methodName === 'serverTimestamp' ? new Date() : data.fechaPedido),
-            fechaLlegadaDeseada: data.fechaLlegadaDeseada?.toDate ? data.fechaLlegadaDeseada.toDate() : 
-                                (data.fechaLlegadaDeseada?._methodName === 'serverTimestamp' ? new Date() : data.fechaLlegadaDeseada),
-            fechaProcesamiento: data.fechaProcesamiento?.toDate ? data.fechaProcesamiento.toDate() : 
-                               (data.fechaProcesamiento?._methodName === 'serverTimestamp' ? new Date() : data.fechaProcesamiento)
+            createdAt: convertirFechaFirebase(data.createdAt),
+            fechaPedido: convertirFechaFirebase(data.fechaPedido),
+            fechaLlegadaDeseada: convertirFechaFirebase(data.fechaLlegadaDeseada),
+            fechaProcesamiento: convertirFechaFirebase(data.fechaProcesamiento)
           };
           pedidos.push(pedido);
         });
