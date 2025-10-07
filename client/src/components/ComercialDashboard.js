@@ -297,7 +297,11 @@ const ComercialDashboard = ({ user, onLogout }) => {
   const getEstadisticasCliente = (clienteId) => {
     const pedidosCliente = pedidos.filter(p => p.clienteId === clienteId);
     const totalPedidos = pedidosCliente.length;
-    const totalDosis = pedidosCliente.reduce((sum, p) => {
+    
+    // Solo contar dosis de pedidos que NO han sido recibidos/confirmados por el cliente
+    // Los pedidos con estado 'recibido' ya fueron confirmados y no deben contar en las dosis pendientes
+    const pedidosNoRecibidos = pedidosCliente.filter(p => p.estado !== 'recibido');
+    const totalDosis = pedidosNoRecibidos.reduce((sum, p) => {
       if (p.items && p.items.length > 0) {
         return sum + p.items.reduce((itemSum, item) => itemSum + (parseInt(item.cantidad) || 0), 0);
       }
