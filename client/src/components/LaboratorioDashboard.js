@@ -1719,7 +1719,7 @@ Email: ${remitente}`;
             <span>Bienvenido, {user.username}</span>
             {operadorActivo && (
               <span className="operador-info">
-                Ã°Å¸'¤ {operadorActivo.nombre} ({operadorActivo.turno})
+                👤 {operadorActivo.nombre} ({operadorActivo.turno})
               </span>
             )}
             <button 
