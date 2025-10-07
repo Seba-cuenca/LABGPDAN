@@ -157,15 +157,21 @@ export const generateGuiaPedidosDia = async (pedidos, fecha = new Date()) => {
     const fechaEntrega = pedido.fechaLlegadaDeseada ? 
       (typeof pedido.fechaLlegadaDeseada === 'string' ? 
         new Date(pedido.fechaLlegadaDeseada).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' }) :
-        pedido.fechaLlegadaDeseada.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' })) : 
+        (pedido.fechaLlegadaDeseada instanceof Date ? 
+          pedido.fechaLlegadaDeseada.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' }) :
+          'N/A')) : 
       (pedido.fechaEntrega ? 
         (typeof pedido.fechaEntrega === 'string' ? 
           new Date(pedido.fechaEntrega).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' }) :
-          pedido.fechaEntrega.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' })) :
+          (pedido.fechaEntrega instanceof Date ? 
+            pedido.fechaEntrega.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' }) :
+            'N/A')) :
         (pedido.fechaPedido ? 
           (typeof pedido.fechaPedido === 'string' ? 
             new Date(pedido.fechaPedido).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' }) :
-            pedido.fechaPedido.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' })) :
+            (pedido.fechaPedido instanceof Date ? 
+              pedido.fechaPedido.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' }) :
+              'N/A')) :
           'N/A'));
     
     // Construir lista de items
