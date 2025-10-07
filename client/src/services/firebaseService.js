@@ -55,11 +55,18 @@ const cleanData = (obj) => {
 
 // Servicio de Usuarios
 export const userService = {
-  // Obtener todos los usuarios
-  async getUsers() {
+  // Obtener todos los usuarios (excluye eliminados por defecto)
+  async getUsers(incluirEliminados = false) {
     try {
       const querySnapshot = await getDocs(collection(db, COLLECTIONS.USERS));
-      return querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+      const usuarios = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+      
+      // Filtrar usuarios eliminados a menos que se solicite incluirlos
+      if (!incluirEliminados) {
+        return usuarios.filter(u => !u.eliminado);
+      }
+      
+      return usuarios;
     } catch (error) {
       console.error('Error obteniendo usuarios:', error);
       return [];
@@ -81,15 +88,28 @@ export const userService = {
   // Crear usuario
   async createUser(userData) {
     try {
+      console.log('🔵 Creando usuario en Firebase:', userData);
+      
       const cleanedData = cleanData(userData);
-      const docRef = await addDoc(collection(db, COLLECTIONS.USERS), {
+      
+      // Asegurar que el usuario esté marcado como NO eliminado y activo
+      const finalData = {
         ...cleanedData,
+        activo: cleanedData.activo !== undefined ? cleanedData.activo : true,
+        eliminado: false, // Siempre crear como NO eliminado
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp()
-      });
+      };
+      
+      console.log('🔵 Datos finales a guardar:', finalData);
+      
+      const docRef = await addDoc(collection(db, COLLECTIONS.USERS), finalData);
+      
+      console.log('✅ Usuario creado exitosamente con ID:', docRef.id);
+      
       return docRef.id;
     } catch (error) {
-      console.error('Error creando usuario:', error);
+      console.error('❌ Error creando usuario:', error);
       throw error;
     }
   },
@@ -113,14 +133,21 @@ export const userService = {
   async authenticate(username, password) {
     try {
       console.log('Intentando autenticar usuario:', username);
-      const users = await this.getUsers();
-      console.log('Usuarios encontrados:', users.length);
+      const users = await this.getUsers(false); // NO incluir eliminados
+      console.log('Usuarios activos encontrados:', users.length);
       
-      const user = users.find(u => u.username === username && u.activo === true);
+      // Filtrar: debe estar activo Y NO eliminado
+      const user = users.find(u => u.username === username && u.activo === true && !u.eliminado);
       
       if (!user) {
-        console.error('Usuario no encontrado o inactivo:', username);
+        console.error('Usuario no encontrado, inactivo o eliminado:', username);
         throw new Error('Usuario no encontrado o cuenta inactiva');
+      }
+      
+      // Verificación adicional de seguridad
+      if (user.eliminado === true) {
+        console.error('Intento de login con usuario eliminado:', username);
+        throw new Error('Esta cuenta ha sido eliminada');
       }
 
       // Validación simple para demo - expandir según necesidades

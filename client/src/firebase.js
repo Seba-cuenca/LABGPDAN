@@ -1,7 +1,7 @@
 // client/src/firebase.js
 import { initializeApp } from 'firebase/app';
 import { getAuth } from 'firebase/auth';
-import { getFirestore } from 'firebase/firestore';
+import { getFirestore, enableIndexedDbPersistence } from 'firebase/firestore';
 import { getAnalytics } from 'firebase/analytics';
 
 // Configuración real de Firebase para GPDAN
@@ -22,5 +22,20 @@ const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);
 export const db = getFirestore(app);
 export const analytics = getAnalytics(app);
+
+// Habilitar persistencia offline de Firestore
+enableIndexedDbPersistence(db)
+  .then(() => {
+    console.log('✅ Persistencia offline de Firestore habilitada');
+  })
+  .catch((err) => {
+    if (err.code === 'failed-precondition') {
+      console.warn('⚠️ Persistencia offline: Múltiples pestañas abiertas, solo una puede tener persistencia');
+    } else if (err.code === 'unimplemented') {
+      console.warn('⚠️ Persistencia offline no soportada en este navegador');
+    } else {
+      console.error('❌ Error habilitando persistencia offline:', err);
+    }
+  });
 
 export default app;
