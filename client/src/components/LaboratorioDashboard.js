@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { pedidoService, notificationService, userService, animalService } from '../services/firebaseService';
-// Solo Firebase en producciÃƒ³n
+// Solo Firebase en producción
 import { generatePedidoPDF, generateReportesPDF, generateAnimalFichaPDF } from '../services/pdfService';
 import { generateGuiaPedidosDia } from '../services/pdfServiceMejorado';
 import { offlineService } from '../services/offlineService';
@@ -72,7 +72,7 @@ const LaboratorioDashboard = ({ user, onLogout }) => {
   const [showOperadorSelector, setShowOperadorSelector] = useState(false);
   const [estadisticasOperadores, setEstadisticasOperadores] = useState({});
 
-  // Estados para grÃƒ¡ficos personalizados
+  // Estados para gráficos personalizados
   const [graficoConfig, setGraficoConfig] = useState({
     tipo: 'barras',
     datos: 'pedidos-por-cliente',
@@ -104,7 +104,7 @@ const LaboratorioDashboard = ({ user, onLogout }) => {
   });
 
   useEffect(() => {
-    // Usar Firebase siempre en producciÃƒ³n
+    // Usar Firebase siempre en producción
     setUseFirebase(true);
     
     // Setup listeners (ahora es async)
@@ -118,10 +118,10 @@ const LaboratorioDashboard = ({ user, onLogout }) => {
       fetchClientes();
       fetchEstadisticasQuejas();
 
-      // Ejecutar cierre automÃƒ¡tico de pedidos vencidos
+      // Ejecutar cierre automático de pedidos vencidos
       cerrarPedidosVencidos();
       
-      // Verificar y enviar recordatorios de confirmaciÃƒ³n
+      // Verificar y enviar recordatorios de confirmación
       verificarRecordatoriosConfirmacion();
 
       // Cargar y actualizar datos de animales
@@ -144,7 +144,7 @@ const LaboratorioDashboard = ({ user, onLogout }) => {
       } else if (user.username && user.username.startsWith('laboratorio')) {
         // Asignar operador automÃƒ¡ticamente basado en el username
         const operadorMap = {
-          'laboratorio1': { id: 'op1', nombre: 'Operador 1', turno: 'maÃƒ±ana' },
+          'laboratorio1': { id: 'op1', nombre: 'Operador 1', turno: 'mañana' },
           'laboratorio2': { id: 'op2', nombre: 'Operador 2', turno: 'tarde' },
           'laboratorio3': { id: 'op3', nombre: 'Operador 3', turno: 'noche' },
           'laboratorio4': { id: 'op4', nombre: 'Operador 4', turno: 'extra' }
@@ -167,9 +167,9 @@ const LaboratorioDashboard = ({ user, onLogout }) => {
     // Listeners para sincronizaciÃƒ³n offline
     const handleSyncSuccess = (event) => {
       const { action } = event.detail;
-      console.log('Ã°Å¸"â€ž SincronizaciÃƒ³n exitosa, actualizando datos...', action.type);
+      console.log('🔄 Sincronización exitosa, actualizando datos...', action.type);
 
-      // Refrescar datos segÃƒºn el tipo de acciÃƒ³n
+      // Refrescar datos según el tipo de acción
       if (['CREATE_PEDIDO', 'UPDATE_PEDIDO', 'CHANGE_ESTADO'].includes(action.type)) {
         fetchPedidos();
       }
@@ -185,7 +185,7 @@ const LaboratorioDashboard = ({ user, onLogout }) => {
     const handleSyncComplete = (event) => {
       const { successful, failed } = event.detail;
       if (successful > 0) {
-        setMessage(`Ã¢Å“... ${successful} acciones sincronizadas exitosamente`);
+        setMessage(`✅ ${successful} acciones sincronizadas exitosamente`);
         setTimeout(() => setMessage(''), 3000);
       }
     };
@@ -196,7 +196,7 @@ const LaboratorioDashboard = ({ user, onLogout }) => {
     // Configurar actualizaciÃƒ³n automÃƒ¡tica cada 12 horas
     const intervaloActualizacion = setInterval(() => {
       if (user.role === 'admin') {
-        console.log('Ã°Å¸¤- Ejecutando actualizaciÃƒ³n automÃƒ¡tica de animales...');
+        console.log('🤖 Ejecutando actualización automática de animales...');
         actualizarDatosAnimalesDiarios();
       }
     }, 12 * 60 * 60 * 1000); // 12 horas en milisegundos
@@ -214,7 +214,7 @@ const LaboratorioDashboard = ({ user, onLogout }) => {
     };
   }, []);
 
-  // Ejecutar auto-generaciÃƒ³n de pedidos por plantilla al montar y cada 3 horas
+  // Ejecutar auto-generación de pedidos por plantilla al montar y cada 3 horas
   useEffect(() => {
     generarPedidosAuto();
     const intervaloAuto = setInterval(() => {
@@ -252,7 +252,7 @@ const LaboratorioDashboard = ({ user, onLogout }) => {
     }
   }, [filtrosAnalisis]);
 
-  // Generar grÃƒ¡ficos automÃƒ¡ticamente cuando cambien los datos
+  // Generar gráficos automáticamente cuando cambien los datos
   useEffect(() => {
     if (activeTab === 'graficos' && pedidos.length > 0) {
       generarDatosGrafico();
@@ -555,7 +555,7 @@ const LaboratorioDashboard = ({ user, onLogout }) => {
       return;
     }
     
-    const motivo = prompt('Ingrese el motivo de la eliminaciÃƒ³n permanente:');
+    const motivo = prompt('Ingrese el motivo de la eliminación permanente:');
     if (!motivo) {
       setMessage('Ã¢Å’ Debe especificar un motivo');
       return;

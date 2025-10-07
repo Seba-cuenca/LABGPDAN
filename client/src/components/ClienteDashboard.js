@@ -1,7 +1,7 @@
 ﻿import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { pedidoService, notificationService, userService } from '../services/firebaseService';
-// Solo Firebase en producciÃƒ³n
+// Solo Firebase en producción
 import { offlineService } from '../services/offlineService';
 import notificationServicePush from '../services/notificationService';
 import ConnectivityStatus from './ConnectivityStatus';
@@ -29,7 +29,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
     tipoDosis: ''
   });
 
-  // Estados para confirmaciÃƒ³n de recepciÃƒ³n
+  // Estados para confirmación de recepción
   const [showConfirmacionModal, setShowConfirmacionModal] = useState(false);
   const [pedidoAConfirmar, setPedidoAConfirmar] = useState(null);
   const [observacionesRecepcion, setObservacionesRecepcion] = useState('');
@@ -586,7 +586,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
                     className="btn btn-primary" 
                     onClick={agregarItem}
                   >
-                    âž• Agregar Item
+                    ➕ Agregar Item
                   </button>
                 </div>
               </div>
