@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { pedidoService, notificationService, userService } from '../services/firebaseService';
 // Solo Firebase en producciÃ³n
@@ -734,10 +734,10 @@ const ClienteDashboard = ({ user, onLogout }) => {
           </div>
 
           <div style={{ marginTop: '2rem' }}>
-            <h3>ðŸ“± Notificaciones</h3>
+            <h3>Notificaciones</h3>
             {notificationsEnabled ? (
               <div className="notification-status-enabled">
-                <div className="status-icon">âœ…</div>
+                <div className="status-icon">OK</div>
                 <div className="status-text">
                   <strong>Notificaciones Habilitadas</strong>
                   <p style={{ fontSize: '0.8rem', color: '#28a745', margin: '0.5rem 0' }}>
@@ -752,10 +752,10 @@ const ClienteDashboard = ({ user, onLogout }) => {
                   onClick={() => setShowNotificationSetup(true)}
                   style={{ width: '100%', marginBottom: '0.5rem' }}
                 >
-                  ðŸ”” Habilitar Notificaciones
+                  Habilitar Notificaciones
                 </button>
                 <p style={{ fontSize: '0.8rem', color: '#856404', margin: '0.5rem 0' }}>
-                  ðŸ“± Habilita notificaciones para recibir recordatorios en tu celular.
+                  Habilita notificaciones para recibir recordatorios en tu celular.
                 </p>
               </>
             )}
@@ -870,7 +870,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
                     </div>
                   ))}
                 </div>
-              )}
+              )
 
               <div className="full-width pedido-actions">
                 <button 
@@ -880,8 +880,9 @@ const ClienteDashboard = ({ user, onLogout }) => {
                   onClick={handleSubmit}
                   style={{ padding: '0.4rem 0.8rem', fontSize: '0.85rem' }}
                 >
-                  {loading ? 'Creando...' : 'âœ… Crear Pedido'}
+                  {loading ? 'Creando...' : 'Crear Pedido'}
                 </button>
+                
                 <button 
                   type="button" 
                   className="btn btn-secondary btn-xs" 
@@ -900,7 +901,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
                   }}
                   style={{ padding: '0.4rem 0.8rem', fontSize: '0.85rem' }}
                 >
-                  âŒ Cancelar
+                  Cancelar
                 </button>
               </div>
             </div>
