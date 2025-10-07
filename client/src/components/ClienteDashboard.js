@@ -177,10 +177,8 @@ const ClienteDashboard = ({ user, onLogout }) => {
     const reglaHoy = cfg.limites?.[hoy];
     if (!reglaHoy) return { puede: true, razon: '' };
 
-    // Regla de horario informativa (no bloquea) 
-  if (compareHHMM(horaActual, reglaHoy.hasta) > 0) { 
-    return { puede: true, razon: '' }; 
-  }). LÃƒÂ­mite ${reglaHoy.hasta} hs.` };
+    if (compareHHMM(horaActual, reglaHoy.hasta) > 0) {
+      return { puede: false, razon: `Fuera de horario para hoy (${hoy}). LÃƒÂ­mite ${reglaHoy.hasta} hs.` };
     }
 
     // Validar anticipaciÃƒÂ³n y dÃƒÂ­as de llegada con fecha seleccionada (si existe)
