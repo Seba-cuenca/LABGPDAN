@@ -99,13 +99,6 @@ const LaboratorioDashboard = ({ user, onLogout }) => {
     telefono: user?.telefono || ''
   });
 
-  // Guard: evitar errores si user aun no esta disponible
-  if (!user || !user.role) {
-    return (
-      <div style={{ padding: '1rem' }}>Cargando...</div>
-    );
-  }
-
   useEffect(() => {
     // Usar Firebase siempre en producción
     setUseFirebase(true);
@@ -261,6 +254,13 @@ const LaboratorioDashboard = ({ user, onLogout }) => {
       generarDatosGrafico();
     }
   }, [activeTab, pedidos, graficoConfig]);
+
+  // Guard: evitar errores si user aun no esta disponible
+  if (!user || !user.role) {
+    return (
+      <div style={{ padding: '1rem' }}>Cargando...</div>
+    );
+  }
 
   // Generador de pedidos automÃƒ¡ticos (respeta dÃƒ­a de llegada de plantilla)
   const generarPedidosAuto = async () => {
