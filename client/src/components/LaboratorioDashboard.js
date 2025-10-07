@@ -10,11 +10,6 @@ import ConnectivityStatus from './ConnectivityStatus';
 import SyncNotification from './SyncNotification';
 
 const LaboratorioDashboard = ({ user, onLogout }) => {
-  // Guard: evitar errores si user aun no esta disponible
-  if (!user || !user.role) {
-    return (
-      <div style={{ padding: '1rem' }}>Cargando...</div>
-    );  }
   const [pedidos, setPedidos] = useState([]);
   const [selectedPedido, setSelectedPedido] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -57,6 +52,7 @@ const LaboratorioDashboard = ({ user, onLogout }) => {
     asunto: '',
     mensaje: ''
   });
+
   const [editandoPedido, setEditandoPedido] = useState(null);
   const [pedidoEditado, setPedidoEditado] = useState({});
   const [motivoCambio, setMotivoCambio] = useState('');
@@ -102,6 +98,13 @@ const LaboratorioDashboard = ({ user, onLogout }) => {
     email: user?.email || '',
     telefono: user?.telefono || ''
   });
+
+  // Guard: evitar errores si user aun no esta disponible
+  if (!user || !user.role) {
+    return (
+      <div style={{ padding: '1rem' }}>Cargando...</div>
+    );
+  }
 
   useEffect(() => {
     // Usar Firebase siempre en producción
