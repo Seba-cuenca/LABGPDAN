@@ -129,7 +129,7 @@ const LaboratorioDashboard = ({ user, onLogout }) => {
     } else {
       // Para usuarios de laboratorio, verificar si ya tienen operador asignado
       if (user.operadorId) {
-        // Usuario ya es un operario especÃƒ­fico
+        // Usuario ya es un operario específico
         const operador = {
           id: user.operadorId,
           nombre: user.operadorNombre,
@@ -138,7 +138,7 @@ const LaboratorioDashboard = ({ user, onLogout }) => {
         setOperadorActivo(operador);
         localStorage.setItem('operadorActivo', JSON.stringify(operador));
       } else if (user.username && user.username.startsWith('laboratorio')) {
-        // Asignar operador automÃƒ¡ticamente basado en el username
+        // Asignar operador automáticamente basado en el username
         const operadorMap = {
           'laboratorio1': { id: 'op1', nombre: 'Operador 1', turno: 'mañana' },
           'laboratorio2': { id: 'op2', nombre: 'Operador 2', turno: 'tarde' },
@@ -968,7 +968,7 @@ Email: ${remitente}`;
   // Funciones para sistema de operadores
   const inicializarOperadores = () => {
     const operadoresDefault = [
-      { id: 'op1', nombre: 'Operador 1', turno: 'maÃƒ±ana', activo: true },
+      { id: 'op1', nombre: 'Operador 1', turno: 'mañana', activo: true },
       { id: 'op2', nombre: 'Operador 2', turno: 'tarde', activo: true },
       { id: 'op3', nombre: 'Operador 3', turno: 'noche', activo: true },
       { id: 'op4', nombre: 'Operador 4', turno: 'extra', activo: true }
@@ -1712,7 +1712,7 @@ Email: ${remitente}`;
             <img src="/logo-web.jpg" alt="GPDAN" />
             <div>
               <h1>{user.role === 'admin' ? 'Panel de Administrador' : 'Panel Laboratorio'}</h1>
-              <p>GPDAN Argentina - {user.role === 'admin' ? 'GestiÃƒ³n Completa del Sistema' : 'GestiÃƒ³n de ProducciÃƒ³n'}</p>
+              <p>GPDAN Argentina - {user.role === 'admin' ? 'Gestión Completa del Sistema' : 'Gestión de Producción'}</p>
             </div>
           </div>
           <div className="user-info">
@@ -1729,7 +1729,7 @@ Email: ${remitente}`;
             >
               Ã¢Å¡â„¢Ã¯¸ Perfil
             </button>
-            <button onClick={onLogout} className="logout-btn">Cerrar SesiÃƒ³n</button>
+            <button onClick={onLogout} className="logout-btn">Cerrar Sesión</button>
           </div>
         </div>
 

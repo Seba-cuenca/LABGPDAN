@@ -133,6 +133,11 @@ const ClienteDashboard = ({ user, onLogout }) => {
       return;
     }
 
+    if (!user || !user.id) {
+      setMessage('Error: Usuario no válido. Por favor, inicie sesión nuevamente.');
+      return;
+    }
+
     const validacionFecha = validarFechaLlegada(newPedido.fechaLlegadaDeseada);
     if (!validacionFecha.ok) {
       setMessage(`Error en fecha: ${validacionFecha.razon}`);
@@ -153,6 +158,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
         numeroPedido: `PED-${Date.now()}`
       };
 
+      console.log('Creando pedido con datos:', pedidoData);
       await pedidoService.createPedido(pedidoData);
       setMessage('Pedido creado exitosamente');
       
@@ -211,11 +217,19 @@ const ClienteDashboard = ({ user, onLogout }) => {
 
   const fetchPedidos = async () => {
     try {
+      if (!user || !user.id) {
+        console.warn('No se puede cargar pedidos: usuario no válido');
+        return;
+      }
+      
+      console.log('Cargando pedidos para usuario:', user.id);
       const pedidosData = await pedidoService.getPedidosByCliente(user.id);
-      setPedidos(pedidosData);
+      console.log('Pedidos cargados:', pedidosData);
+      setPedidos(pedidosData || []);
     } catch (error) {
       console.error('Error al cargar pedidos:', error);
-      setMessage('Error al cargar pedidos');
+      setMessage('Error al cargar pedidos: ' + (error.message || 'Error desconocido'));
+      setPedidos([]); // Establecer array vacío en caso de error
     }
   };
 
@@ -445,7 +459,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
                 {pedidos.filter(p => ['registrado', 'pendiente'].includes(p.estado)).length}
               </div>
               <div className="stat-label">Pedidos Registrados</div>
-              <div className="stat-description">Creados pero aÃƒºn no ingresados al laboratorio</div>
+              <div className="stat-description">Creados pero aún no ingresados al laboratorio</div>
             </div>
             <div className="stat-card">
               <div className="stat-number">
