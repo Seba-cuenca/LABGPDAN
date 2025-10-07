@@ -75,8 +75,12 @@ const ClienteDashboard = ({ user, onLogout }) => {
     // Crear fecha de manera segura para evitar problemas de zona horaria
     let fechaObj;
     if (typeof fecha === 'string') {
-      // Si es string, agregar hora local para evitar problemas de UTC
-      fechaObj = new Date(fecha + 'T00:00:00');
+      // Si es string, verificar si ya tiene hora, si no agregar hora local
+      if (fecha.includes('T')) {
+        fechaObj = new Date(fecha);
+      } else {
+        fechaObj = new Date(fecha + 'T00:00:00');
+      }
     } else {
       fechaObj = new Date(fecha);
     }
@@ -655,7 +659,9 @@ const ClienteDashboard = ({ user, onLogout }) => {
                   value={newPedido.fechaLlegadaDeseada}
                   onChange={(e) => {
                     const v = e.target.value;
-                    const val = validarFechaLlegada(v);
+                    // Crear fecha de la misma manera que en validarFechaLlegada para consistencia
+                    const fechaParaValidacion = v ? v + 'T00:00:00' : v;
+                    const val = validarFechaLlegada(fechaParaValidacion);
                     setNewPedido({ ...newPedido, fechaLlegadaDeseada: v });
                     if (!val.ok) {
                       setMessage(`Fecha no permitida: ${val.razon}`);
