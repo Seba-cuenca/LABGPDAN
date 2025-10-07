@@ -193,13 +193,9 @@ export const pedidoService = {
         q = query(q, where('clienteId', '==', userId));
       }
       
-      // Intentar con orderBy, si falla usar sin ordenar
-      try {
-        q = query(q, orderBy('createdAt', 'desc'));
-      } catch (indexError) {
-        console.warn('Índice no disponible, consultando sin orderBy');
-        // Ya tenemos la consulta base, no hacer nada más
-      }
+      // NO usar orderBy para evitar necesidad de índice compuesto en Firebase
+      // El orderBy con where requiere índice compuesto que puede no existir
+      console.log('🔥 Consultando pedidos SIN orderBy para evitar error de índice');
       
       const querySnapshot = await getDocs(q);
       const ahora = new Date();
