@@ -155,8 +155,14 @@ export const generateGuiaPedidosDia = async (pedidos, fecha = new Date()) => {
     const clienteTruncado = cliente.length > 17 ? cliente.substring(0, 14) + '...' : cliente;
     const numeroPedido = pedido.numeroPedido || `PED-${pedidoIndex + 1}`;
     const fechaEntrega = pedido.fechaLlegadaDeseada ? 
-      new Date(pedido.fechaLlegadaDeseada).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' }) : 
-      'N/A';
+      (typeof pedido.fechaLlegadaDeseada === 'string' ? 
+        new Date(pedido.fechaLlegadaDeseada).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' }) :
+        pedido.fechaLlegadaDeseada.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' })) : 
+      (pedido.fechaEntrega ? 
+        (typeof pedido.fechaEntrega === 'string' ? 
+          new Date(pedido.fechaEntrega).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' }) :
+          pedido.fechaEntrega.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' })) :
+        'N/A');
     
     // Construir lista de items
     const items = [];

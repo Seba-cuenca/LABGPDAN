@@ -1792,37 +1792,37 @@ Email: ${remitente}`;
               className={`tab ${activeTab === 'pedidos' ? 'active' : ''}`}
               onClick={() => setActiveTab('pedidos')}
             >
-              GestiÃƒ³n de Pedidos
+              Gestión de Pedidos
             </button>
             <button
               className={`tab ${activeTab === 'reportes' ? 'active' : ''}`}
               onClick={() => setActiveTab('reportes')}
             >
-              Reportes y MÃƒ©tricas
+              Reportes y Métricas
             </button>
             <button
               className={`tab ${activeTab === 'analisis' ? 'active' : ''}`}
               onClick={() => setActiveTab('analisis')}
             >
-              AnÃƒ¡lisis Avanzado
+              Análisis Avanzado
             </button>
             <button
               className={`tab ${activeTab === 'clientes' ? 'active' : ''}`}
               onClick={() => setActiveTab('clientes')}
             >
-              GestiÃƒ³n de Clientes
+              Gestión de Clientes
             </button>
             <button
               className={`tab ${activeTab === 'quejas' ? 'active' : ''}`}
               onClick={() => setActiveTab('quejas')}
             >
-              AnÃƒ¡lisis de Quejas
+              Análisis de Quejas
             </button>
             <button
               className={`tab ${activeTab === 'graficos' ? 'active' : ''}`}
               onClick={() => setActiveTab('graficos')}
             >
-              GrÃƒ¡ficos Personalizados
+              Gráficos Personalizados
             </button>
 
           </div>
@@ -1947,7 +1947,7 @@ Email: ${remitente}`;
                   </div>
                 )}
 
-                <h3>GestiÃƒ³n de Pedidos ({pedidosFiltrados.length})</h3>
+                <h3>Gestión de Pedidos ({pedidosFiltrados.length})</h3>
 
                 {/* Formulario para agregar animal */}
                 {showAnimalForm && (

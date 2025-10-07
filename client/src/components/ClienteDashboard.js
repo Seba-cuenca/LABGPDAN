@@ -199,10 +199,10 @@ const ClienteDashboard = ({ user, onLogout }) => {
       });
       setShowForm(false);
       
-      // Solo refrescar si no estamos usando Firebase (que se actualiza automÃƒ¡ticamente)
-      if (!useFirebase) {
+      // Refrescar pedidos después de crear uno nuevo
+      setTimeout(() => {
         fetchPedidos();
-      }
+      }, 1000); // Esperar 1 segundo para que Firebase procese
     } catch (error) {
       console.error('Error al crear pedido:', error);
       setMessage('Error al crear pedido: ' + (error.message || 'Error desconocido'));
