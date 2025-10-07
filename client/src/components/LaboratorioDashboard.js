@@ -816,6 +816,72 @@ Email: ${remitente}`;
     }
   };
 
+  // Función para procesar todos los pedidos del día de una vez
+  const procesarTodosPedidosDia = async () => {
+    try {
+      setLoading(true);
+      
+      // Filtrar pedidos registrados (pendientes de procesar)
+      const pedidosRegistrados = pedidos.filter(p => 
+        p.estado === 'registrado' || p.estado === 'pendiente'
+      );
+      
+      if (pedidosRegistrados.length === 0) {
+        setMessage('No hay pedidos pendientes de procesar');
+        return;
+      }
+      
+      // Confirmar acción
+      const confirmar = window.confirm(
+        `¿Está seguro de que desea procesar y enviar ${pedidosRegistrados.length} pedidos del día?`
+      );
+      
+      if (!confirmar) return;
+      
+      // Procesar cada pedido
+      let procesados = 0;
+      let errores = 0;
+      
+      for (const pedido of pedidosRegistrados) {
+        try {
+          // Marcar como procesado
+          await pedidoService.updatePedido(pedido.id, {
+            estado: 'en_viaje',
+            fechaProcesamiento: new Date(),
+            procesadoPor: user.username,
+            procesadoEn: new Date()
+          });
+          
+          // Notificar al cliente
+          await notificationService.enviarNotificacion(
+            pedido.clienteId,
+            'Pedido Procesado',
+            `Su pedido ${pedido.numeroPedido} ha sido procesado y está en camino.`,
+            'pedido_procesado'
+          );
+          
+          procesados++;
+        } catch (error) {
+          console.error(`Error procesando pedido ${pedido.numeroPedido}:`, error);
+          errores++;
+        }
+      }
+      
+      // Actualizar lista de pedidos
+      await fetchPedidos();
+      
+      setMessage(
+        `Procesamiento completado: ${procesados} pedidos procesados${errores > 0 ? `, ${errores} errores` : ''}`
+      );
+      
+    } catch (error) {
+      setMessage('Error al procesar pedidos: ' + error.message);
+      console.error('Error procesando pedidos:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const exportarGuiaPedidosCSV = () => {
     try {
       setLoading(true);
@@ -1871,7 +1937,15 @@ Email: ${remitente}`;
                     disabled={loading}
                     style={{ width: '100%', marginBottom: '0.5rem' }}
                   >
-                    Guia de Pedidos del Dia (PDF)
+                    📋 Guía de Pedidos del Día (PDF)
+                  </button>
+                  <button
+                    className="btn btn-success"
+                    onClick={procesarTodosPedidosDia}
+                    disabled={loading}
+                    style={{ width: '100%', marginBottom: '0.5rem' }}
+                  >
+                    ✅ Procesado y Enviado (Todos los Pedidos del Día)
                   </button>
                   <button
                     className="btn btn-success"

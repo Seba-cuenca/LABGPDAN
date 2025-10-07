@@ -288,6 +288,77 @@ const ClienteDashboard = ({ user, onLogout }) => {
     }
   };
 
+  // Función para confirmar todos los pedidos del día de una vez
+  const confirmarTodosPedidosDia = async () => {
+    try {
+      setLoading(true);
+      
+      // Filtrar pedidos que están en viaje y requieren confirmación
+      const pedidosPendientes = pedidos.filter(p => 
+        (p.estado === 'en_viaje' || p.estado === 'entregado') && 
+        !p.pedidoCerrado && 
+        p.requiereConfirmacion
+      );
+      
+      if (pedidosPendientes.length === 0) {
+        setMessage('No hay pedidos pendientes de confirmación');
+        return;
+      }
+      
+      // Confirmar acción
+      const confirmar = window.confirm(
+        `¿Está seguro de que desea confirmar la recepción de ${pedidosPendientes.length} pedidos del día?`
+      );
+      
+      if (!confirmar) return;
+      
+      // Confirmar cada pedido
+      let confirmados = 0;
+      let errores = 0;
+      
+      for (const pedido of pedidosPendientes) {
+        try {
+          // Actualizar el pedido con la confirmación de recepción
+          const updates = {
+            estado: 'recibido',
+            fechaRecepcion: new Date(),
+            observacionesRecepcion: 'Confirmación masiva del día',
+            tieneQuejas: false,
+            pedidoCerrado: true
+          };
+
+          await pedidoService.updatePedido(pedido.id, updates);
+          
+          // Notificar al laboratorio
+          await notificationService.enviarNotificacion(
+            'laboratorio',
+            'Pedido Confirmado',
+            `El cliente ${user.username} ha confirmado la recepción del pedido ${pedido.numeroPedido}.`,
+            'pedido_confirmado'
+          );
+          
+          confirmados++;
+        } catch (error) {
+          console.error(`Error confirmando pedido ${pedido.numeroPedido}:`, error);
+          errores++;
+        }
+      }
+      
+      // Actualizar lista de pedidos
+      await fetchPedidos();
+      
+      setMessage(
+        `Confirmación completada: ${confirmados} pedidos confirmados${errores > 0 ? `, ${errores} errores` : ''}`
+      );
+      
+    } catch (error) {
+      setMessage('Error al confirmar pedidos: ' + error.message);
+      console.error('Error confirmando pedidos:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   // useEffect para cargar pedidos al montar el componente
   useEffect(() => {
     if (user?.id) {
@@ -494,6 +565,14 @@ const ClienteDashboard = ({ user, onLogout }) => {
             style={{ marginBottom: '1rem' }}
           >
             {autoRepetir ? 'Auto-repeticion ON' : 'Auto-repeticion OFF'}
+          </button>
+          <button
+            className="btn btn-success"
+            onClick={confirmarTodosPedidosDia}
+            disabled={loading}
+            style={{ marginBottom: '1rem', width: '100%' }}
+          >
+            ✅ Confirmar Recepción del Día (Todos los Pedidos)
           </button>
           
           <div className="stats-grid">
@@ -792,7 +871,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
                       <div className="alerta-confirmacion">
                         <span className="icono-alerta">Ã¢Å¡ Ã¯¸</span>
                         <div className="mensaje-alerta">
-                          <strong>ConfirmaciÃƒ³n Pendiente</strong>
+                          <strong>⚠️ Confirmación Pendiente</strong>
                           <p>Por favor confirme si ya recibiÃƒ³ este pedido. 
                              {pedido.recordatoriosEnviados?.length > 0 && 
                               ` (${pedido.recordatoriosEnviados.length} recordatorio${pedido.recordatoriosEnviados.length > 1 ? 's' : ''} enviado${pedido.recordatoriosEnviados.length > 1 ? 's' : ''})`}
@@ -820,7 +899,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
                         className={`btn btn-success btn-sm ${pedido.requiereConfirmacion ? 'btn-pulsante' : ''}`}
                         onClick={() => abrirModalConfirmacion(pedido)}
                       >
-                        Ã¢Å“... Confirmar RecepciÃƒ³n
+                        ✅ Confirmar Recepción
                         {pedido.requiereConfirmacion && <span className="badge-urgente">!</span>}
                       </button>
                     )}
@@ -968,7 +1047,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
         <div className="modal-overlay">
           <div className="modal-content confirmacion-modal">
             <div className="modal-header">
-              <h4>Confirmar RecepciÃƒ³n del Pedido</h4>
+              <h4>Confirmar Recepción del Pedido</h4>
               <button 
                 className="modal-close"
                 onClick={() => {
@@ -1044,7 +1123,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
                   onClick={confirmarRecepcion}
                   disabled={loading || (tieneQuejas && !observacionesRecepcion.trim())}
                 >
-                  {loading ? 'Confirmando...' : 'Ã¢Å“... Confirmar RecepciÃƒ³n'}
+                  {loading ? 'Confirmando...' : '✅ Confirmar Recepción'}
                 </button>
                 <button 
                   className="btn btn-secondary"
