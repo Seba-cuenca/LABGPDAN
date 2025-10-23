@@ -847,9 +847,20 @@ Email: ${remitente}`;
 
   // Función para filtrar pedidos por fecha según el filtro seleccionado
   const filtrarPedidosPorFecha = (pedidos, filtro) => {
-    if (!pedidos || pedidos.length === 0) return [];
+    console.log('🔍 Filtrando pedidos:', { totalPedidos: pedidos?.length, filtro });
+    
+    if (!pedidos || pedidos.length === 0) {
+      console.log('❌ No hay pedidos para filtrar');
+      return [];
+    }
 
-    return pedidos.filter(pedido => {
+    // Si no hay filtro específico, devolver todos los pedidos registrados
+    if (!filtro || !filtro.tipo) {
+      console.log('⚠️ No hay filtro, devolviendo pedidos registrados');
+      return pedidos.filter(p => ['registrado', 'pendiente', 'en_proceso', 'listo'].includes(p.estado));
+    }
+
+    const pedidosFiltrados = pedidos.filter(pedido => {
       // Obtener la fecha de entrega del pedido (prioridad: fechaLlegadaDeseada > fechaEntrega > fechaPedido)
       let fechaPedido = null;
       
@@ -861,44 +872,79 @@ Email: ${remitente}`;
         fechaPedido = pedido.fechaPedido.toDate ? pedido.fechaPedido.toDate() : new Date(pedido.fechaPedido);
       }
 
-      if (!fechaPedido || isNaN(fechaPedido.getTime())) return false;
+      // Si no tiene fecha válida, incluirlo si es un pedido registrado
+      if (!fechaPedido || isNaN(fechaPedido.getTime())) {
+        console.log(`⚠️ Pedido ${pedido.numeroPedido} sin fecha válida, incluyendo si está registrado`);
+        return ['registrado', 'pendiente', 'en_proceso', 'listo'].includes(pedido.estado);
+      }
 
       const fechaPedidoStr = fechaPedido.toISOString().split('T')[0];
+      console.log(`📅 Pedido ${pedido.numeroPedido}: fecha=${fechaPedidoStr}, estado=${pedido.estado}`);
 
+      let cumpleFiltro = false;
       switch (filtro.tipo) {
         case 'dia':
-          return fechaPedidoStr === filtro.fechaEspecifica;
+          cumpleFiltro = fechaPedidoStr === filtro.fechaEspecifica;
+          break;
         
         case 'semana':
-          if (!filtro.semanaInicio || !filtro.semanaFin) return false;
-          return fechaPedidoStr >= filtro.semanaInicio && fechaPedidoStr <= filtro.semanaFin;
+          if (!filtro.semanaInicio || !filtro.semanaFin) {
+            cumpleFiltro = true; // Si no hay rango definido, incluir todos
+          } else {
+            cumpleFiltro = fechaPedidoStr >= filtro.semanaInicio && fechaPedidoStr <= filtro.semanaFin;
+          }
+          break;
         
         case 'mes':
-          if (!filtro.mes) return false;
-          return fechaPedidoStr.startsWith(filtro.mes);
+          if (!filtro.mes) {
+            cumpleFiltro = true; // Si no hay mes definido, incluir todos
+          } else {
+            cumpleFiltro = fechaPedidoStr.startsWith(filtro.mes);
+          }
+          break;
         
         default:
-          return true;
+          cumpleFiltro = true;
       }
+
+      // Solo incluir pedidos que estén en estados procesables
+      const esEstadoProcesable = ['registrado', 'pendiente', 'en_proceso', 'listo'].includes(pedido.estado);
+      
+      return cumpleFiltro && esEstadoProcesable;
     });
+
+    console.log(`✅ Pedidos filtrados: ${pedidosFiltrados.length} de ${pedidos.length}`);
+    return pedidosFiltrados;
   };
 
   const generarGuiaPedidosDia = async () => {
     try {
+      console.log('🚀 Iniciando generación de guía de pedidos...');
       setLoading(true);
 
+      console.log('📊 Estado actual:', { 
+        pedidos: pedidos?.length, 
+        filtroFechaGuia,
+        generateGuiaPedidosDia: typeof generateGuiaPedidosDia 
+      });
+
       if (!pedidos || pedidos.length === 0) {
+        console.log('❌ No hay pedidos disponibles');
         setMessage('No hay pedidos disponibles para generar la guía');
         return;
       }
 
       // Filtrar pedidos según el filtro de fecha seleccionado
+      console.log('🔄 Filtrando pedidos...');
       const pedidosFiltrados = filtrarPedidosPorFecha(pedidos, filtroFechaGuia);
 
       if (pedidosFiltrados.length === 0) {
+        console.log('❌ No hay pedidos filtrados');
         setMessage('No hay pedidos en el rango de fechas seleccionado');
         return;
       }
+
+      console.log(`✅ ${pedidosFiltrados.length} pedidos filtrados, generando PDF...`);
 
       // Determinar la fecha para el PDF según el tipo de filtro
       let fechaParaPDF = new Date();
@@ -921,16 +967,21 @@ Email: ${remitente}`;
           sufijo = new Date().toISOString().split('T')[0];
       }
 
+      console.log('📄 Generando PDF con fecha:', fechaParaPDF);
+
       // Generar PDF de la guía de pedidos
       const pdf = await generateGuiaPedidosDia(pedidosFiltrados, fechaParaPDF);
 
+      console.log('💾 Descargando PDF...');
       // Descargar PDF
       pdf.save(`GPDAN_Guia_Pedidos_${sufijo}.pdf`);
 
+      console.log('✅ PDF generado exitosamente');
       setMessage(`Guía de pedidos (${filtroFechaGuia.tipo}) generada y descargada exitosamente`);
     } catch (error) {
+      console.error('❌ Error completo:', error);
+      console.error('Stack trace:', error.stack);
       setMessage('Error al generar guía de pedidos: ' + error.message);
-      console.error('Error generando guía de pedidos:', error);
     } finally {
       setLoading(false);
     }
