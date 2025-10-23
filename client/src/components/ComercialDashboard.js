@@ -226,9 +226,19 @@ const ComercialDashboard = ({ user, onLogout }) => {
       // Configuración de pedido por defecto (editable luego)
       const configPedido = {
         autoRepetir: false,
+        autoRepeticionHabilitada: true,
         frecuencia: 'semanal',
         produceTodosLosDias: true,
         anticipacionHoras: 24,
+        anticipacionPorDia: {
+          lunes: 24,
+          martes: 24,
+          miercoles: 24,
+          jueves: 24,
+          viernes: 24,
+          sabado: 24,
+          domingo: 48
+        },
         diasLlegadaActivos: ['martes','miercoles','jueves','viernes','sabado','domingo'],
         limites: {
           lunes:    { hasta: '23:00', cortes: [{ llegada: 'martes', hasta: '12:00' }] },
@@ -1184,38 +1194,59 @@ const ComercialDashboard = ({ user, onLogout }) => {
                 <h5>📅 Configuración de Pedidos</h5>
                 
                 <div className="form-group">
-                  <label>
+                  <label>Habilitar auto-repetición de pedidos:</label>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                     <input
                       type="checkbox"
-                      checked={clienteEditando.configPedido?.autoRepetir || false}
+                      checked={clienteEditando.configPedido?.autoRepeticionHabilitada !== false}
                       onChange={(e) => setClienteEditando({
                         ...clienteEditando,
                         configPedido: {
                           ...(clienteEditando.configPedido || {}),
-                          autoRepetir: e.target.checked
+                          autoRepeticionHabilitada: e.target.checked
                         }
                       })}
                     />
-                    {' '}Auto-repetición de pedidos habilitada
+                    {clienteEditando.configPedido?.autoRepeticionHabilitada !== false ? '✅ Habilitada' : '🔒 Deshabilitada'}
                   </label>
+                  <small>Permite que el cliente active/desactive la auto-repetición de pedidos</small>
                 </div>
 
                 <div className="form-group">
-                  <label>Anticipación mínima (horas):</label>
-                  <input
-                    type="number"
-                    value={clienteEditando.configPedido?.anticipacionHoras || 24}
-                    onChange={(e) => setClienteEditando({
-                      ...clienteEditando,
-                      configPedido: {
-                        ...(clienteEditando.configPedido || {}),
-                        anticipacionHoras: parseInt(e.target.value) || 24
-                      }
+                  <label>Anticipación mínima por día (horas):</label>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem', marginTop: '0.5rem' }}>
+                    {['lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado', 'domingo'].map(dia => {
+                      const anticipacionPorDia = clienteEditando.configPedido?.anticipacionPorDia || {};
+                      const horasDefault = dia === 'domingo' ? 48 : 24;
+                      return (
+                        <div key={dia} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                          <label style={{ minWidth: '80px', textTransform: 'capitalize' }}>{dia}:</label>
+                          <input
+                            type="number"
+                            value={anticipacionPorDia[dia] || horasDefault}
+                            onChange={(e) => {
+                              const nuevaAnticipacion = {
+                                ...(clienteEditando.configPedido?.anticipacionPorDia || {}),
+                                [dia]: parseInt(e.target.value) || horasDefault
+                              };
+                              setClienteEditando({
+                                ...clienteEditando,
+                                configPedido: {
+                                  ...(clienteEditando.configPedido || {}),
+                                  anticipacionPorDia: nuevaAnticipacion
+                                }
+                              });
+                            }}
+                            min="12"
+                            step="1"
+                            style={{ width: '70px' }}
+                          />
+                          <span style={{ fontSize: '0.85rem' }}>hs</span>
+                        </div>
+                      );
                     })}
-                    min="12"
-                    step="1"
-                  />
-                  <small>Horas mínimas de anticipación para crear pedidos</small>
+                  </div>
+                  <small style={{ display: 'block', marginTop: '0.5rem' }}>Horas mínimas de anticipación para crear pedidos según el día de entrega. Domingo: mínimo 48hs</small>
                 </div>
 
                 <div className="form-group">

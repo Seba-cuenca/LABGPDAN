@@ -671,24 +671,26 @@ export const generateGuiaPedidosDia = async (pedidos, fecha = new Date()) => {
   pdf.text(`Total de dosis a producir: ${totalDosis}`, margin + 5, yPosition);
   yPosition += 6;
 
-  // Resumen por raza
+  // Resumen por raza y tipo de dosis
   const resumenRazas = {};
   pedidosRegistrados.forEach(pedido => {
     if (pedido.items && pedido.items.length > 0) {
       pedido.items.forEach(item => {
-        if (!resumenRazas[item.raza]) resumenRazas[item.raza] = 0;
-        resumenRazas[item.raza] += item.cantidad || 0;
+        const key = `${item.raza} - ${item.tipoDosis || 'N/A'}`;
+        if (!resumenRazas[key]) resumenRazas[key] = 0;
+        resumenRazas[key] += item.cantidad || 0;
       });
     } else {
-      if (!resumenRazas[pedido.raza]) resumenRazas[pedido.raza] = 0;
-      resumenRazas[pedido.raza] += pedido.cantidad || 0;
+      const key = `${pedido.raza} - ${pedido.tipoDosis || 'N/A'}`;
+      if (!resumenRazas[key]) resumenRazas[key] = 0;
+      resumenRazas[key] += pedido.cantidad || 0;
     }
   });
 
-  pdf.text('Dosis por raza:', margin + 5, yPosition);
+  pdf.text('Dosis por raza y tipo:', margin + 5, yPosition);
   yPosition += 6;
-  Object.entries(resumenRazas).forEach(([raza, cantidad]) => {
-    pdf.text(`  • ${raza}: ${cantidad} dosis`, margin + 10, yPosition);
+  Object.entries(resumenRazas).forEach(([razaTipo, cantidad]) => {
+    pdf.text(`  • ${razaTipo}: ${cantidad} dosis`, margin + 10, yPosition);
     yPosition += 5;
   });
 
@@ -705,9 +707,10 @@ export const generateGuiaPedidosDia = async (pedidos, fecha = new Date()) => {
   pdf.setTextColor(0, 0, 0);
   pdf.text('N° Pedido', margin, yPosition);
   pdf.text('Cliente', margin + 35, yPosition);
-  pdf.text('Items', margin + 85, yPosition);
-  pdf.text('Total', margin + 140, yPosition);
-  pdf.text('Fecha', margin + 160, yPosition);
+  pdf.text('Items', margin + 75, yPosition);
+  pdf.text('Total', margin + 120, yPosition);
+  pdf.text('F.Pedido', margin + 140, yPosition);
+  pdf.text('F.Entrega', margin + 165, yPosition);
   
   yPosition += 3;
   pdf.setDrawColor(200, 200, 200);
@@ -732,9 +735,10 @@ export const generateGuiaPedidosDia = async (pedidos, fecha = new Date()) => {
       pdf.setTextColor(0, 0, 0);
       pdf.text('N° Pedido', margin, yPosition);
       pdf.text('Cliente', margin + 35, yPosition);
-      pdf.text('Items', margin + 85, yPosition);
-      pdf.text('Total', margin + 140, yPosition);
-      pdf.text('Fecha', margin + 160, yPosition);
+      pdf.text('Items', margin + 75, yPosition);
+      pdf.text('Total', margin + 120, yPosition);
+      pdf.text('F.Pedido', margin + 140, yPosition);
+      pdf.text('F.Entrega', margin + 165, yPosition);
       
       yPosition += 3;
       pdf.setDrawColor(200, 200, 200);
@@ -778,18 +782,24 @@ export const generateGuiaPedidosDia = async (pedidos, fecha = new Date()) => {
     }
     
     // Truncar items si es muy largo
-    if (itemsTexto.length > 25) {
-      itemsTexto = itemsTexto.substring(0, 22) + '...';
+    if (itemsTexto.length > 20) {
+      itemsTexto = itemsTexto.substring(0, 17) + '...';
     }
     
-    pdf.text(itemsTexto, margin + 85, yPosition);
-    pdf.text(totalPedido.toString(), margin + 140, yPosition);
+    pdf.text(itemsTexto, margin + 75, yPosition);
+    pdf.text(totalPedido.toString(), margin + 120, yPosition);
     
     // Fecha del pedido
     const fechaPedido = pedido.fechaPedido ? 
       new Date(pedido.fechaPedido).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' }) : 
       'N/A';
-    pdf.text(fechaPedido, margin + 160, yPosition);
+    pdf.text(fechaPedido, margin + 140, yPosition);
+    
+    // Fecha de entrega
+    const fechaEntrega = pedido.fechaLlegadaDeseada ? 
+      new Date(pedido.fechaLlegadaDeseada).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' }) : 
+      'N/A';
+    pdf.text(fechaEntrega, margin + 165, yPosition);
     
     yPosition += 8;
     

@@ -55,8 +55,87 @@ export const generateGuiaPedidosDia = async (pedidos, fecha = new Date()) => {
   const pageHeight = pdf.internal.pageSize.height;
   const margin = 12;
   
-  // Header mejorado con logo GPDAN/DANBRED
-  let yPosition = addGPDANHeader(pdf, `GUÍA DE PEDIDOS - ${fecha.toLocaleDateString('es-AR')}`);
+  // Filtrar pedidos registrados (pendientes de procesar)
+  const pedidosRegistrados = pedidos.filter(p => 
+    ['registrado', 'pendiente', 'en_proceso', 'listo'].includes(p.estado)
+  );
+
+  // Función helper para convertir cualquier fecha a objeto Date
+  function convertirFechaADate(fecha) {
+    if (!fecha) return null;
+    
+    try {
+      let fechaObj;
+      
+      // Si es un timestamp de Firebase
+      if (fecha.toDate && typeof fecha.toDate === 'function') {
+        fechaObj = fecha.toDate();
+      }
+      // Si es un serverTimestamp
+      else if (fecha._methodName === 'serverTimestamp') {
+        fechaObj = new Date();
+      }
+      // Si es string, intentar convertir
+      else if (typeof fecha === 'string') {
+        fechaObj = new Date(fecha);
+      }
+      // Si ya es una fecha
+      else if (fecha instanceof Date) {
+        fechaObj = fecha;
+      }
+      else {
+        return null;
+      }
+      
+      // Verificar si la fecha es válida
+      if (isNaN(fechaObj.getTime())) {
+        return null;
+      }
+      
+      return fechaObj;
+    } catch (error) {
+      console.warn(`Error convirtiendo fecha: ${error.message}`);
+      return null;
+    }
+  }
+
+  // Determinar la fecha de entrega más común o la fecha objetivo
+  let fechaEntregaObjetivo = fecha; // Por defecto usar la fecha pasada como parámetro
+  
+  if (pedidosRegistrados.length > 0) {
+    // Recopilar todas las fechas de entrega válidas
+    const fechasEntrega = [];
+    pedidosRegistrados.forEach(pedido => {
+      const fechaLlegada = convertirFechaADate(pedido.fechaLlegadaDeseada);
+      const fechaEntrega = convertirFechaADate(pedido.fechaEntrega);
+      const fechaPedido = convertirFechaADate(pedido.fechaPedido);
+      
+      // Prioridad: fechaLlegadaDeseada > fechaEntrega > fechaPedido
+      const fechaFinal = fechaLlegada || fechaEntrega || fechaPedido;
+      if (fechaFinal) {
+        fechasEntrega.push(fechaFinal);
+      }
+    });
+    
+    // Si hay fechas de entrega, usar la más común o la primera
+    if (fechasEntrega.length > 0) {
+      // Contar frecuencia de fechas (por día)
+      const conteoFechas = {};
+      fechasEntrega.forEach(fecha => {
+        const fechaStr = fecha.toDateString();
+        conteoFechas[fechaStr] = (conteoFechas[fechaStr] || 0) + 1;
+      });
+      
+      // Encontrar la fecha más común
+      const fechaMasComun = Object.entries(conteoFechas)
+        .sort(([,a], [,b]) => b - a)[0][0];
+      
+      fechaEntregaObjetivo = new Date(fechaMasComun);
+    }
+  }
+  
+  // Header mejorado con logo GPDAN/DANBRED usando la fecha de entrega objetivo
+  let yPosition = addGPDANHeader(pdf, `GUÍA DE PEDIDOS - FECHA DE ENTREGA: ${fechaEntregaObjetivo.toLocaleDateString('es-AR')}`);
   
   yPosition += 8;
   pdf.setFontSize(13);
@@ -68,14 +147,9 @@ export const generateGuiaPedidosDia = async (pedidos, fecha = new Date()) => {
   pdf.setFontSize(10);
   pdf.setFont('helvetica', 'normal');
   pdf.setTextColor(100, 100, 100);
-  pdf.text(`Fecha: ${fecha.toLocaleDateString('es-AR')}`, pageWidth / 2, yPosition, { align: 'center' });
+  pdf.text(`Fecha de Entrega: ${fechaEntregaObjetivo.toLocaleDateString('es-AR')}`, pageWidth / 2, yPosition, { align: 'center' });
   
   yPosition += 12;
-
-  // Filtrar pedidos registrados (pendientes de procesar)
-  const pedidosRegistrados = pedidos.filter(p => 
-    ['registrado', 'pendiente', 'en_proceso', 'listo'].includes(p.estado)
-  );
 
   // Resumen ejecutivo con fondo
   pdf.setFillColor(250, 250, 250);
@@ -145,7 +219,7 @@ export const generateGuiaPedidosDia = async (pedidos, fecha = new Date()) => {
   pdf.text('Raza', margin + 65, yPosition + 4);
   pdf.text('Cant.', margin + 92, yPosition + 4);
   pdf.text('Tipo Dosis', margin + 108, yPosition + 4);
-  pdf.text('Fecha', margin + 155, yPosition + 4);
+  pdf.text('Fecha de Entrega', margin + 145, yPosition + 4);
   
   yPosition += 10;
 
@@ -163,51 +237,19 @@ export const generateGuiaPedidosDia = async (pedidos, fecha = new Date()) => {
       tipoPedido: typeof pedido.fechaPedido
     });
     
-    // Función helper para convertir cualquier fecha a string
-    function convertirFecha(fecha) {
-      if (!fecha) return 'N/A';
-      
-      try {
-        let fechaObj;
-        
-        // Si es un timestamp de Firebase
-        if (fecha.toDate && typeof fecha.toDate === 'function') {
-          fechaObj = fecha.toDate();
-        }
-        // Si es un serverTimestamp
-        else if (fecha._methodName === 'serverTimestamp') {
-          fechaObj = new Date();
-        }
-        // Si es string, intentar convertir
-        else if (typeof fecha === 'string') {
-          fechaObj = new Date(fecha);
-        }
-        // Si ya es una fecha
-        else if (fecha instanceof Date) {
-          fechaObj = fecha;
-        }
-        else {
-          return 'N/A';
-        }
-        
-        // Verificar si la fecha es válida
-        if (isNaN(fechaObj.getTime())) {
-          return 'N/A';
-        }
-        
-        return fechaObj.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' });
-      } catch (error) {
-        console.warn(`Error convirtiendo fecha: ${error.message}`);
-        return 'N/A';
-      }
+    // Función helper para convertir cualquier fecha a string para mostrar en tabla
+    function convertirFechaParaTabla(fecha) {
+      const fechaObj = convertirFechaADate(fecha);
+      if (!fechaObj) return 'N/A';
+      return fechaObj.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' });
     }
 
     // Prioridad: fechaLlegadaDeseada > fechaEntrega > fechaPedido
-    const fechaEntrega = convertirFecha(pedido.fechaLlegadaDeseada) !== 'N/A' ? 
-      convertirFecha(pedido.fechaLlegadaDeseada) :
-      (convertirFecha(pedido.fechaEntrega) !== 'N/A' ? 
-        convertirFecha(pedido.fechaEntrega) :
-        convertirFecha(pedido.fechaPedido));
+    const fechaEntrega = convertirFechaParaTabla(pedido.fechaLlegadaDeseada) !== 'N/A' ? 
+      convertirFechaParaTabla(pedido.fechaLlegadaDeseada) :
+      (convertirFechaParaTabla(pedido.fechaEntrega) !== 'N/A' ? 
+        convertirFechaParaTabla(pedido.fechaEntrega) :
+        convertirFechaParaTabla(pedido.fechaPedido));
     
     console.log('Fecha final para PDF:', fechaEntrega);
     
@@ -256,7 +298,7 @@ export const generateGuiaPedidosDia = async (pedidos, fecha = new Date()) => {
         pdf.text('Raza', margin + 65, yPosition + 4);
         pdf.text('Cant.', margin + 92, yPosition + 4);
         pdf.text('Tipo Dosis', margin + 108, yPosition + 4);
-        pdf.text('Fecha', margin + 155, yPosition + 4);
+        pdf.text('Fecha de Entrega', margin + 145, yPosition + 4);
         
         yPosition += 10;
       }

@@ -37,7 +37,11 @@ const cleanData = (obj) => {
     Object.keys(obj).forEach(key => {
       const value = obj[key];
       if (value !== undefined && value !== null) {
-        if (typeof value === 'object' && !value.toDate && !value.seconds) {
+        // Si es Date, Timestamp de Firebase, o serverTimestamp, dejarlo tal cual
+        if (value instanceof Date || value.toDate || value.seconds || value._methodName === 'serverTimestamp') {
+          cleaned[key] = value;
+        } else if (typeof value === 'object') {
+          // Solo limpiar objetos que NO son fechas
           const cleanedValue = cleanData(value);
           if (cleanedValue !== null && cleanedValue !== undefined) {
             cleaned[key] = cleanedValue;
@@ -263,11 +267,11 @@ export const pedidoService = {
       // Filtrar pedidos no visibles para laboratorio/admin
       const pedidosFiltrados = pedidos.filter(pedido => pedido.esVisible);
 
-      // Ordenar en el cliente si no se pudo hacer en Firestore
+      // Ordenar por numeroPedido (último creado primero)
       pedidosFiltrados.sort((a, b) => {
-        const fechaA = a.createdAt?.getTime?.() || 0;
-        const fechaB = b.createdAt?.getTime?.() || 0;
-        return fechaB - fechaA; // Más reciente primero
+        const numA = parseInt((a.numeroPedido || '0').replace(/\D/g, '')) || 0;
+        const numB = parseInt((b.numeroPedido || '0').replace(/\D/g, '')) || 0;
+        return numB - numA;
       });
 
       console.log(`📦 Pedidos obtenidos: ${pedidosFiltrados.length} (${pedidos.length - pedidosFiltrados.length} ocultos)`);
@@ -333,12 +337,12 @@ export const pedidoService = {
             pedidos.push(pedido);
           });
 
-          // Si no se pudo ordenar en la consulta, ordenar aquí
+          // Ordenar por numeroPedido (último creado primero)
           if (!useOrderBy) {
             pedidos.sort((a, b) => {
-              const fechaA = a.createdAt?.getTime?.() || 0;
-              const fechaB = b.createdAt?.getTime?.() || 0;
-              return fechaB - fechaA; // Orden descendente (más reciente primero)
+              const numA = parseInt((a.numeroPedido || '0').replace(/\D/g, '')) || 0;
+              const numB = parseInt((b.numeroPedido || '0').replace(/\D/g, '')) || 0;
+              return numB - numA;
             });
           }
 
@@ -409,11 +413,11 @@ export const pedidoService = {
             pedidos.push(pedido);
           });
 
-          // Ordenar en el cliente para evitar problemas de índice
+          // Ordenar por numeroPedido (último creado primero)
           pedidos.sort((a, b) => {
-            const fechaA = a.createdAt?.getTime?.() || 0;
-            const fechaB = b.createdAt?.getTime?.() || 0;
-            return fechaB - fechaA;
+            const numA = parseInt((a.numeroPedido || '0').replace(/\D/g, '')) || 0;
+            const numB = parseInt((b.numeroPedido || '0').replace(/\D/g, '')) || 0;
+            return numB - numA;
           });
 
           console.log('📦 Pedidos (consulta simple):', pedidos.length);
@@ -484,11 +488,22 @@ export const pedidoService = {
           pedidos.push(pedido);
         });
         
-        // Ordenar por fecha de creación (más reciente primero)
+        // Ordenar por fechaPedido (más reciente primero)
+        console.log('🔄 Ordenando pedidos antes del sort:');
+        pedidos.forEach(p => {
+          console.log(`  - ${p.numeroPedido}: fechaPedido=${p.fechaPedido}, createdAt=${p.createdAt}`);
+        });
+        
+        // Ordenar SIEMPRE por numeroPedido (descendente - último creado primero)
         pedidos.sort((a, b) => {
-          const fechaA = a.createdAt?.getTime?.() || 0;
-          const fechaB = b.createdAt?.getTime?.() || 0;
-          return fechaB - fechaA;
+          const numA = parseInt((a.numeroPedido || '0').replace(/\D/g, '')) || 0;
+          const numB = parseInt((b.numeroPedido || '0').replace(/\D/g, '')) || 0;
+          return numB - numA; // Mayor número primero (último pedido creado)
+        });
+        
+        console.log('✅ Pedidos DESPUÉS del sort:');
+        pedidos.forEach((p, i) => {
+          console.log(`  ${i+1}. ${p.numeroPedido}: createdAt=${p.createdAt?.toLocaleString?.()}`);
         });
         
         callback(pedidos);

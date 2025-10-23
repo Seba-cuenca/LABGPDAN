@@ -100,6 +100,15 @@ const LaboratorioDashboard = ({ user, onLogout }) => {
     telefono: user?.telefono || ''
   });
 
+  // Estados para filtros de fecha en guía de pedidos
+  const [filtroFechaGuia, setFiltroFechaGuia] = useState({
+    tipo: 'dia', // 'dia', 'semana', 'mes'
+    fechaEspecifica: new Date().toISOString().split('T')[0],
+    semanaInicio: '',
+    semanaFin: '',
+    mes: new Date().toISOString().slice(0, 7) // YYYY-MM
+  });
+
   useEffect(() => {
     // Usar Firebase siempre en producción
     setUseFirebase(true);
@@ -836,26 +845,92 @@ Email: ${remitente}`;
     }
   };
 
+  // Función para filtrar pedidos por fecha según el filtro seleccionado
+  const filtrarPedidosPorFecha = (pedidos, filtro) => {
+    if (!pedidos || pedidos.length === 0) return [];
+
+    return pedidos.filter(pedido => {
+      // Obtener la fecha de entrega del pedido (prioridad: fechaLlegadaDeseada > fechaEntrega > fechaPedido)
+      let fechaPedido = null;
+      
+      if (pedido.fechaLlegadaDeseada) {
+        fechaPedido = pedido.fechaLlegadaDeseada.toDate ? pedido.fechaLlegadaDeseada.toDate() : new Date(pedido.fechaLlegadaDeseada);
+      } else if (pedido.fechaEntrega) {
+        fechaPedido = pedido.fechaEntrega.toDate ? pedido.fechaEntrega.toDate() : new Date(pedido.fechaEntrega);
+      } else if (pedido.fechaPedido) {
+        fechaPedido = pedido.fechaPedido.toDate ? pedido.fechaPedido.toDate() : new Date(pedido.fechaPedido);
+      }
+
+      if (!fechaPedido || isNaN(fechaPedido.getTime())) return false;
+
+      const fechaPedidoStr = fechaPedido.toISOString().split('T')[0];
+
+      switch (filtro.tipo) {
+        case 'dia':
+          return fechaPedidoStr === filtro.fechaEspecifica;
+        
+        case 'semana':
+          if (!filtro.semanaInicio || !filtro.semanaFin) return false;
+          return fechaPedidoStr >= filtro.semanaInicio && fechaPedidoStr <= filtro.semanaFin;
+        
+        case 'mes':
+          if (!filtro.mes) return false;
+          return fechaPedidoStr.startsWith(filtro.mes);
+        
+        default:
+          return true;
+      }
+    });
+  };
+
   const generarGuiaPedidosDia = async () => {
     try {
       setLoading(true);
 
       if (!pedidos || pedidos.length === 0) {
-        setMessage('No hay pedidos disponibles para generar la guÃƒ­a');
+        setMessage('No hay pedidos disponibles para generar la guía');
         return;
       }
 
-      // Generar PDF de la guÃƒ­a de pedidos del dÃƒ­a
-      const pdf = await generateGuiaPedidosDia(pedidos, new Date());
+      // Filtrar pedidos según el filtro de fecha seleccionado
+      const pedidosFiltrados = filtrarPedidosPorFecha(pedidos, filtroFechaGuia);
+
+      if (pedidosFiltrados.length === 0) {
+        setMessage('No hay pedidos en el rango de fechas seleccionado');
+        return;
+      }
+
+      // Determinar la fecha para el PDF según el tipo de filtro
+      let fechaParaPDF = new Date();
+      let sufijo = '';
+      
+      switch (filtroFechaGuia.tipo) {
+        case 'dia':
+          fechaParaPDF = new Date(filtroFechaGuia.fechaEspecifica);
+          sufijo = filtroFechaGuia.fechaEspecifica;
+          break;
+        case 'semana':
+          fechaParaPDF = new Date(filtroFechaGuia.semanaInicio);
+          sufijo = `Semana_${filtroFechaGuia.semanaInicio}_${filtroFechaGuia.semanaFin}`;
+          break;
+        case 'mes':
+          fechaParaPDF = new Date(filtroFechaGuia.mes + '-01');
+          sufijo = `Mes_${filtroFechaGuia.mes}`;
+          break;
+        default:
+          sufijo = new Date().toISOString().split('T')[0];
+      }
+
+      // Generar PDF de la guía de pedidos
+      const pdf = await generateGuiaPedidosDia(pedidosFiltrados, fechaParaPDF);
 
       // Descargar PDF
-      const fechaHoy = new Date().toISOString().split('T')[0];
-      pdf.save(`GPDAN_Guia_Pedidos_${fechaHoy}.pdf`);
+      pdf.save(`GPDAN_Guia_Pedidos_${sufijo}.pdf`);
 
-      setMessage('Guía de pedidos del día generada y descargada exitosamente');
+      setMessage(`Guía de pedidos (${filtroFechaGuia.tipo}) generada y descargada exitosamente`);
     } catch (error) {
-      setMessage('Error al generar guÃƒ­a de pedidos: ' + error.message);
-      console.error('Error generando guÃƒ­a de pedidos:', error);
+      setMessage('Error al generar guía de pedidos: ' + error.message);
+      console.error('Error generando guía de pedidos:', error);
     } finally {
       setLoading(false);
     }
@@ -1938,13 +2013,79 @@ Email: ${remitente}`;
 
                 <div style={{ marginTop: '2rem' }}>
                   <h3>Reportes</h3>
+                  
+                  {/* Controles de filtro de fecha para guía de pedidos */}
+                  <div style={{ marginBottom: '1rem', padding: '1rem', backgroundColor: '#f8f9fa', borderRadius: '5px' }}>
+                    <h4 style={{ fontSize: '0.9rem', marginBottom: '0.5rem' }}>Filtros para Guía de Pedidos:</h4>
+                    
+                    <div style={{ marginBottom: '0.5rem' }}>
+                      <label style={{ fontSize: '0.8rem', fontWeight: 'bold' }}>Tipo de Filtro:</label>
+                      <select
+                        value={filtroFechaGuia.tipo}
+                        onChange={(e) => setFiltroFechaGuia({...filtroFechaGuia, tipo: e.target.value})}
+                        style={{ width: '100%', padding: '0.3rem', fontSize: '0.8rem' }}
+                      >
+                        <option value="dia">Por Día</option>
+                        <option value="semana">Por Semana</option>
+                        <option value="mes">Por Mes</option>
+                      </select>
+                    </div>
+
+                    {filtroFechaGuia.tipo === 'dia' && (
+                      <div style={{ marginBottom: '0.5rem' }}>
+                        <label style={{ fontSize: '0.8rem', fontWeight: 'bold' }}>Fecha:</label>
+                        <input
+                          type="date"
+                          value={filtroFechaGuia.fechaEspecifica}
+                          onChange={(e) => setFiltroFechaGuia({...filtroFechaGuia, fechaEspecifica: e.target.value})}
+                          style={{ width: '100%', padding: '0.3rem', fontSize: '0.8rem' }}
+                        />
+                      </div>
+                    )}
+
+                    {filtroFechaGuia.tipo === 'semana' && (
+                      <>
+                        <div style={{ marginBottom: '0.5rem' }}>
+                          <label style={{ fontSize: '0.8rem', fontWeight: 'bold' }}>Desde:</label>
+                          <input
+                            type="date"
+                            value={filtroFechaGuia.semanaInicio}
+                            onChange={(e) => setFiltroFechaGuia({...filtroFechaGuia, semanaInicio: e.target.value})}
+                            style={{ width: '100%', padding: '0.3rem', fontSize: '0.8rem' }}
+                          />
+                        </div>
+                        <div style={{ marginBottom: '0.5rem' }}>
+                          <label style={{ fontSize: '0.8rem', fontWeight: 'bold' }}>Hasta:</label>
+                          <input
+                            type="date"
+                            value={filtroFechaGuia.semanaFin}
+                            onChange={(e) => setFiltroFechaGuia({...filtroFechaGuia, semanaFin: e.target.value})}
+                            style={{ width: '100%', padding: '0.3rem', fontSize: '0.8rem' }}
+                          />
+                        </div>
+                      </>
+                    )}
+
+                    {filtroFechaGuia.tipo === 'mes' && (
+                      <div style={{ marginBottom: '0.5rem' }}>
+                        <label style={{ fontSize: '0.8rem', fontWeight: 'bold' }}>Mes:</label>
+                        <input
+                          type="month"
+                          value={filtroFechaGuia.mes}
+                          onChange={(e) => setFiltroFechaGuia({...filtroFechaGuia, mes: e.target.value})}
+                          style={{ width: '100%', padding: '0.3rem', fontSize: '0.8rem' }}
+                        />
+                      </div>
+                    )}
+                  </div>
+
                   <button
                     className="btn btn-primary"
                     onClick={generarGuiaPedidosDia}
                     disabled={loading}
                     style={{ width: '100%', marginBottom: '0.5rem' }}
                   >
-                    📋 Guía de Pedidos del Día (PDF)
+                    📋 Generar Guía de Pedidos (PDF)
                   </button>
                   <button
                     className="btn btn-success"

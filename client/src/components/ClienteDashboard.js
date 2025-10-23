@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { pedidoService, notificationService, userService } from '../services/firebaseService';
 // Solo Firebase en producción
@@ -50,6 +50,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
 
   // Estados adicionales necesarios
   const [autoRepetir, setAutoRepetir] = useState(false);
+  const [autoRepetirHabilitado, setAutoRepetirHabilitado] = useState(true); // Si comercial permite auto-repetir
   const [recordatorioTipo, setRecordatorioTipo] = useState('');
 
   // Filtrar razas segÃƒºn configuraciÃƒ³n del cliente
@@ -133,8 +134,24 @@ const ClienteDashboard = ({ user, onLogout }) => {
     const hoy = new Date();
     const config = getUserConfigSync();
     
-    // Verificar anticipación mínima
-    const horasAnticipacion = config.anticipacionHoras || 24;
+    // Obtener el día de la semana de la fecha de llegada
+    const diaLlegadaKey = getDayKey(fechaObj);
+    
+    // Verificar anticipación mínima - puede ser diferente por día
+    let horasAnticipacion = 24; // Por defecto 24 horas
+    
+    // Si hay configuración de anticipación por día
+    if (config.anticipacionPorDia && config.anticipacionPorDia[diaLlegadaKey]) {
+      horasAnticipacion = config.anticipacionPorDia[diaLlegadaKey];
+    } else if (config.anticipacionHoras) {
+      horasAnticipacion = config.anticipacionHoras;
+    }
+    
+    // Regla especial: domingo requiere 48hs de anticipación mínimo
+    if (diaLlegadaKey === 'domingo' && horasAnticipacion < 48) {
+      horasAnticipacion = 48;
+    }
+    
     const fechaMinima = new Date(hoy.getTime() + (horasAnticipacion * 60 * 60 * 1000));
     
     if (fechaObj < fechaMinima) {
@@ -203,6 +220,9 @@ const ClienteDashboard = ({ user, onLogout }) => {
 
     setLoading(true);
     try {
+      console.log('📋 Estado newPedido antes de crear:', newPedido);
+      console.log('📅 fechaLlegadaDeseada específicamente:', newPedido.fechaLlegadaDeseada);
+      
       const pedidoData = {
         ...newPedido,
         clienteId: user.id,
@@ -215,9 +235,13 @@ const ClienteDashboard = ({ user, onLogout }) => {
         numeroPedido: `PED-${Date.now()}`
       };
 
-      console.log('Creando pedido con datos:', pedidoData);
+      console.log('✅ Creando pedido con datos completos:', pedidoData);
+      console.log('✅ fechaLlegadaDeseada en pedidoData:', pedidoData.fechaLlegadaDeseada);
       await pedidoService.createPedido(pedidoData);
-      setMessage('Pedido creado exitosamente');
+      setMessage('✅ Pedido creado exitosamente');
+      
+      // Recargar pedidos inmediatamente
+      await fetchPedidos();
       
       // Si auto-repeticiÃƒ³n estÃƒ¡ habilitada, guardar plantilla en el usuario
       try {
@@ -255,11 +279,6 @@ const ClienteDashboard = ({ user, onLogout }) => {
         tipoDosis: ''
       });
       setShowForm(false);
-      
-      // Refrescar pedidos después de crear uno nuevo
-      setTimeout(() => {
-        fetchPedidos();
-      }, 1000); // Esperar 1 segundo para que Firebase procese
     } catch (error) {
       console.error('Error al crear pedido:', error);
       setMessage('Error al crear pedido: ' + (error.message || 'Error desconocido'));
@@ -268,8 +287,29 @@ const ClienteDashboard = ({ user, onLogout }) => {
     }
   };
 
-  const toggleAutoRepetir = () => {
-    setAutoRepetir(!autoRepetir);
+  const toggleAutoRepetir = async () => {
+    // Verificar si está habilitado por comercial
+    if (!autoRepetirHabilitado) {
+      setMessage('❌ La auto-repetición está deshabilitada por el área comercial');
+      return;
+    }
+    
+    const nuevoEstado = !autoRepetir;
+    setAutoRepetir(nuevoEstado);
+    
+    // Guardar preferencia en el servidor
+    try {
+      const cfg = await getUserConfig();
+      const nuevaCfg = {
+        ...cfg,
+        autoRepetir: nuevoEstado
+      };
+      await userService.updateUser(user.id, { configPedido: nuevaCfg });
+      const uLocal = JSON.parse(localStorage.getItem('user')) || {};
+      localStorage.setItem('user', JSON.stringify({ ...uLocal, configPedido: nuevaCfg }));
+    } catch (error) {
+      console.error('Error guardando preferencia de auto-repetición:', error);
+    }
   };
 
   const fetchPedidos = async () => {
@@ -285,6 +325,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
       console.log('Pedidos cargados:', pedidosData);
       
       if (Array.isArray(pedidosData)) {
+        // Los pedidos ya vienen ordenados desde Firebase (por createdAt y numeroPedido)
         setPedidos(pedidosData);
         console.log(`Se cargaron ${pedidosData.length} pedidos para ${user.username}`);
       } else {
@@ -449,9 +490,14 @@ const ClienteDashboard = ({ user, onLogout }) => {
       try {
         const unsubscribe = pedidoService.listenToPedidos(user.id, 'cliente', (pedidos) => {
           console.log('Listener activo - Pedidos actualizados en tiempo real:', pedidos);
+          console.log('📊 Orden de pedidos recibidos:', Array.isArray(pedidos) ? pedidos.length + ' pedidos' : 'No es array');
           if (Array.isArray(pedidos)) {
+            pedidos.forEach((p, i) => {
+              console.log(`  ${i+1}. ${p.numeroPedido} - Número: ${parseInt((p.numeroPedido || '0').replace(/\D/g, ''))}`);
+            });
+            // Los pedidos ya vienen ordenados desde Firebase (último pedido primero)
             setPedidos(pedidos);
-            console.log(`Se establecieron ${pedidos.length} pedidos desde el listener`);
+            console.log(`✅ Se establecieron ${pedidos.length} pedidos desde el listener`);
           } else {
             console.warn('Listener recibió datos no válidos:', pedidos);
           }
@@ -478,6 +524,26 @@ const ClienteDashboard = ({ user, onLogout }) => {
       }
     }
   }, [user?.id]);
+
+  // useEffect para cargar estado de auto-repetición al iniciar
+  useEffect(() => {
+    if (user && user.id) {
+      getUserConfig().then(cfg => {
+        // Verificar si el cliente tiene habilitada la auto-repetición por comercial
+        const habilitado = cfg.autoRepeticionHabilitada !== false; // Por defecto true
+        setAutoRepetirHabilitado(habilitado);
+        
+        // Solo activar si está habilitado Y el usuario lo activó previamente
+        if (cfg.autoRepetir && habilitado) {
+          setAutoRepetir(true);
+        } else {
+          setAutoRepetir(false);
+        }
+      }).catch(error => {
+        console.error('Error cargando configuración de auto-repetición:', error);
+      });
+    }
+  }, [user]);
 
   const abrirModalConfirmacion = (pedido) => {
     setPedidoAConfirmar(pedido);
@@ -638,11 +704,18 @@ const ClienteDashboard = ({ user, onLogout }) => {
             {showForm ? 'Cancelar' : 'Nuevo Pedido'}
           </button>
           <button
-            className="btn btn-secondary"
+            className={autoRepetir ? 'btn btn-success' : 'btn btn-secondary'}
             onClick={toggleAutoRepetir}
-            style={{ marginBottom: '1rem' }}
+            style={{ 
+              marginBottom: '1rem',
+              opacity: autoRepetirHabilitado ? 1 : 0.6,
+              cursor: autoRepetirHabilitado ? 'pointer' : 'not-allowed'
+            }}
+            disabled={!autoRepetirHabilitado}
+            title={!autoRepetirHabilitado ? 'Deshabilitado por el área comercial' : ''}
           >
-            {autoRepetir ? 'Auto-repeticion ON' : 'Auto-repeticion OFF'}
+            {autoRepetir ? '🟢 Auto-repetición ON' : '⚪ Auto-repetición OFF'}
+            {!autoRepetirHabilitado && ' 🔒'}
           </button>
           <button
             className="btn btn-success"
@@ -719,7 +792,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
               
               {/* InformaciÃƒ³n general del pedido */}
               <div className="form-group">
-                <label>Fecha de Llegada Deseada:</label>
+                <label>Fecha de Entrega:</label>
                 <input
                   type="date"
                   value={newPedido.fechaLlegadaDeseada}
@@ -895,7 +968,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
                   const estaCerrado = pedido.pedidoCerrado === true || pedido.estado === 'recibido';
                   return mostrarHistorial ? estaCerrado : !estaCerrado;
                 })
-                .sort((a, b) => (a.fechaPedido > b.fechaPedido ? 1 : -1))
+                // Ya están ordenados por fecha descendente en fetchPedidos
                 .map(pedido => (
                 <div key={pedido._id || pedido.id} className="pedido-card">
                   <div className="pedido-header">
@@ -907,10 +980,18 @@ const ClienteDashboard = ({ user, onLogout }) => {
                   
                   <div className="pedido-details">
                     <div className="detail-item">
-                      <span className="detail-label">Fecha Pedido:</span> {formatDate(pedido.fechaPedido)}
+                      <span className="detail-label">Fecha Pedido:</span> {formatDate(pedido.fechaPedido) || 'N/A'}
                     </div>
                     <div className="detail-item">
-                      <span className="detail-label">Llegada Deseada:</span> {formatDate(pedido.fechaLlegadaDeseada)}
+                      <span className="detail-label">Fecha de Entrega:</span> {(() => {
+                        console.log(`📅 Pedido ${pedido.numeroPedido}:`, {
+                          fechaLlegadaDeseada: pedido.fechaLlegadaDeseada,
+                          fechaLlegada: pedido.fechaLlegada,
+                          fechaEntrega: pedido.fechaEntrega,
+                          todasLasPropiedades: Object.keys(pedido)
+                        });
+                        return formatDate(pedido.fechaLlegadaDeseada) || 'No especificada';
+                      })()}
                     </div>
                     
                     {/* Mostrar items del pedido */}
@@ -1293,26 +1374,23 @@ const ClienteDashboard = ({ user, onLogout }) => {
                 Ã°Å¸â€º' Hacer Pedido Ahora
               </button>
               <button
-                className="btn btn-info btn-recordatorio"
+                className={`btn ${autoRepetirHabilitado ? 'btn-info' : 'btn-secondary'} btn-recordatorio`}
                 onClick={() => {
                   cerrarRecordatorio();
                   // Programar recordatorio en 2 horas
                   setTimeout(() => {
-                    const verificacion = verificarRecordatorio();
-                    if (verificacion.mostrar) {
-                      setRecordatorioTipo(verificacion.tipo);
-                      setShowRecordatorio(true);
-                    }
-                  }, 2 * 60 * 60 * 1000);
+                    setShowRecordatorio(true);
+                    setRecordatorioTipo('recordatorio');
+                  }, 2 * 60 * 60 * 1000); // 2 horas
                 }}
               >
-                Ã¢° Recordar en 2 horas
+                ⏰ Recordar en 2 horas
               </button>
               <button
                 className="btn btn-secondary btn-recordatorio"
                 onClick={cerrarRecordatorio}
               >
-                Ã¢Å’ No mostrar hoy
+                ⏺ No mostrar hoy
               </button>
             </div>
 
