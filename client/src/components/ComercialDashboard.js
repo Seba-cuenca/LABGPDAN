@@ -1305,6 +1305,225 @@ const ComercialDashboard = ({ user, onLogout }) => {
                   </div>
                   <small>Selecciona qué razas puede pedir este cliente en sus pedidos</small>
                 </div>
+
+                {/* Configuración de Horarios Límite por Día */}
+                <div className="form-group">
+                  <label style={{ fontSize: '1.1rem', fontWeight: 'bold', marginBottom: '1rem', display: 'block' }}>
+                    ⏰ Horarios Límite para Pedidos por Día
+                  </label>
+                  <small style={{ display: 'block', marginBottom: '1rem', color: '#666' }}>
+                    Configura hasta qué hora el cliente puede realizar pedidos para cada día de llegada
+                  </small>
+                  
+                  <div style={{ display: 'grid', gap: '1rem' }}>
+                    {['lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado', 'domingo'].map(dia => {
+                      const limites = clienteEditando.configPedido?.limites || {};
+                      const limiteActual = limites[dia] || { hasta: '23:00', cortes: [] };
+                      
+                      return (
+                        <div key={dia} style={{ 
+                          border: '1px solid #ddd', 
+                          borderRadius: '8px', 
+                          padding: '1rem',
+                          backgroundColor: '#f9f9f9'
+                        }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', marginBottom: '0.5rem' }}>
+                            <label style={{ 
+                              minWidth: '100px', 
+                              textTransform: 'capitalize',
+                              fontWeight: 'bold',
+                              fontSize: '1rem'
+                            }}>
+                              {dia}:
+                            </label>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                              <span style={{ fontSize: '0.9rem' }}>Hasta las</span>
+                              <input
+                                type="time"
+                                value={limiteActual.hasta || '23:00'}
+                                onChange={(e) => {
+                                  const nuevosLimites = {
+                                    ...(clienteEditando.configPedido?.limites || {}),
+                                    [dia]: {
+                                      ...limiteActual,
+                                      hasta: e.target.value
+                                    }
+                                  };
+                                  setClienteEditando({
+                                    ...clienteEditando,
+                                    configPedido: {
+                                      ...(clienteEditando.configPedido || {}),
+                                      limites: nuevosLimites
+                                    }
+                                  });
+                                }}
+                                style={{ 
+                                  padding: '0.5rem',
+                                  border: '1px solid #ccc',
+                                  borderRadius: '4px',
+                                  fontSize: '1rem'
+                                }}
+                              />
+                              <span style={{ fontSize: '0.9rem' }}>hs</span>
+                            </div>
+                          </div>
+                          
+                          {/* Cortes específicos por día de llegada */}
+                          <div style={{ marginTop: '0.5rem', paddingLeft: '110px' }}>
+                            <small style={{ color: '#666', display: 'block', marginBottom: '0.5rem' }}>
+                              Horarios específicos según día de llegada:
+                            </small>
+                            {(limiteActual.cortes || []).map((corte, idx) => (
+                              <div key={idx} style={{ 
+                                display: 'flex', 
+                                alignItems: 'center', 
+                                gap: '0.5rem',
+                                marginBottom: '0.3rem',
+                                fontSize: '0.9rem'
+                              }}>
+                                <span>Para llegada el</span>
+                                <select
+                                  value={corte.llegada}
+                                  onChange={(e) => {
+                                    const nuevosCortes = [...(limiteActual.cortes || [])];
+                                    nuevosCortes[idx] = { ...corte, llegada: e.target.value };
+                                    const nuevosLimites = {
+                                      ...(clienteEditando.configPedido?.limites || {}),
+                                      [dia]: {
+                                        ...limiteActual,
+                                        cortes: nuevosCortes
+                                      }
+                                    };
+                                    setClienteEditando({
+                                      ...clienteEditando,
+                                      configPedido: {
+                                        ...(clienteEditando.configPedido || {}),
+                                        limites: nuevosLimites
+                                      }
+                                    });
+                                  }}
+                                  style={{ padding: '0.3rem', borderRadius: '4px' }}
+                                >
+                                  {['lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado', 'domingo'].map(d => (
+                                    <option key={d} value={d}>{d.charAt(0).toUpperCase() + d.slice(1)}</option>
+                                  ))}
+                                </select>
+                                <span>hasta las</span>
+                                <input
+                                  type="time"
+                                  value={corte.hasta}
+                                  onChange={(e) => {
+                                    const nuevosCortes = [...(limiteActual.cortes || [])];
+                                    nuevosCortes[idx] = { ...corte, hasta: e.target.value };
+                                    const nuevosLimites = {
+                                      ...(clienteEditando.configPedido?.limites || {}),
+                                      [dia]: {
+                                        ...limiteActual,
+                                        cortes: nuevosCortes
+                                      }
+                                    };
+                                    setClienteEditando({
+                                      ...clienteEditando,
+                                      configPedido: {
+                                        ...(clienteEditando.configPedido || {}),
+                                        limites: nuevosLimites
+                                      }
+                                    });
+                                  }}
+                                  style={{ padding: '0.3rem', borderRadius: '4px' }}
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const nuevosCortes = (limiteActual.cortes || []).filter((_, i) => i !== idx);
+                                    const nuevosLimites = {
+                                      ...(clienteEditando.configPedido?.limites || {}),
+                                      [dia]: {
+                                        ...limiteActual,
+                                        cortes: nuevosCortes
+                                      }
+                                    };
+                                    setClienteEditando({
+                                      ...clienteEditando,
+                                      configPedido: {
+                                        ...(clienteEditando.configPedido || {}),
+                                        limites: nuevosLimites
+                                      }
+                                    });
+                                  }}
+                                  style={{ 
+                                    padding: '0.2rem 0.5rem',
+                                    backgroundColor: '#dc3545',
+                                    color: 'white',
+                                    border: 'none',
+                                    borderRadius: '4px',
+                                    cursor: 'pointer',
+                                    fontSize: '0.8rem'
+                                  }}
+                                >
+                                  ❌
+                                </button>
+                              </div>
+                            ))}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const nuevosCortes = [
+                                  ...(limiteActual.cortes || []),
+                                  { llegada: 'martes', hasta: '12:00' }
+                                ];
+                                const nuevosLimites = {
+                                  ...(clienteEditando.configPedido?.limites || {}),
+                                  [dia]: {
+                                    ...limiteActual,
+                                    cortes: nuevosCortes
+                                  }
+                                };
+                                setClienteEditando({
+                                  ...clienteEditando,
+                                  configPedido: {
+                                    ...(clienteEditando.configPedido || {}),
+                                    limites: nuevosLimites
+                                  }
+                                });
+                              }}
+                              style={{ 
+                                padding: '0.3rem 0.6rem',
+                                backgroundColor: '#28a745',
+                                color: 'white',
+                                border: 'none',
+                                borderRadius: '4px',
+                                cursor: 'pointer',
+                                fontSize: '0.8rem',
+                                marginTop: '0.3rem'
+                              }}
+                            >
+                              ➕ Agregar horario específico
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  
+                  <div style={{ 
+                    marginTop: '1rem', 
+                    padding: '1rem', 
+                    backgroundColor: '#e7f3ff', 
+                    borderRadius: '4px',
+                    border: '1px solid #b3d9ff'
+                  }}>
+                    <strong>💡 Ejemplo de uso:</strong>
+                    <p style={{ margin: '0.5rem 0', fontSize: '0.9rem' }}>
+                      Si configuras "Lunes hasta las 23:00" con un corte específico "Para llegada el martes hasta las 12:00",
+                      significa que:
+                    </p>
+                    <ul style={{ margin: '0.5rem 0', paddingLeft: '1.5rem', fontSize: '0.9rem' }}>
+                      <li>El cliente puede pedir los lunes hasta las 23:00 hs en general</li>
+                      <li>Pero si quiere que llegue el martes, solo puede pedir hasta las 12:00 hs del lunes</li>
+                    </ul>
+                  </div>
+                </div>
               </div>
 
               {/* Información Básica */}

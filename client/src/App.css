@@ -6212,3 +6212,301 @@ tilos específicos para modal de recordatorios */
 .footer-content strong {
   color: var(--gpdan-gold);
 }
+/* 
+Estilos para Modal de Edición de Cliente */
+.modal-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-color: rgba(0, 0, 0, 0.7);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  z-index: 1000;
+  padding: 1rem;
+}
+
+.modal-content {
+  background: white;
+  border-radius: 12px;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
+  max-width: 900px;
+  width: 100%;
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.cliente-edit-modal {
+  max-width: 1000px;
+}
+
+.modal-header {
+  padding: 1.5rem;
+  border-bottom: 2px solid #e0e0e0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: linear-gradient(135deg, var(--gpdan-primary) 0%, var(--gpdan-secondary) 100%);
+  color: white;
+}
+
+.modal-header h4 {
+  margin: 0;
+  font-size: 1.3rem;
+}
+
+.modal-close {
+  background: transparent;
+  border: none;
+  font-size: 2rem;
+  color: white;
+  cursor: pointer;
+  padding: 0;
+  width: 40px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  transition: background-color 0.2s;
+}
+
+.modal-close:hover {
+  background-color: rgba(255, 255, 255, 0.2);
+}
+
+.modal-body {
+  padding: 1.5rem;
+  overflow-y: auto;
+  flex: 1;
+}
+
+.modal-footer {
+  padding: 1rem 1.5rem;
+  border-top: 1px solid #e0e0e0;
+  display: flex;
+  gap: 1rem;
+  justify-content: flex-end;
+  background-color: #f8f9fa;
+}
+
+.form-section {
+  margin-bottom: 2rem;
+  padding: 1.5rem;
+  background-color: #f9f9f9;
+  border-radius: 8px;
+  border-left: 4px solid var(--gpdan-primary);
+}
+
+.form-section h5 {
+  margin: 0 0 1rem 0;
+  color: var(--gpdan-primary);
+  font-size: 1.1rem;
+  font-weight: bold;
+}
+
+.form-group {
+  margin-bottom: 1rem;
+}
+
+.form-group label {
+  display: block;
+  margin-bottom: 0.5rem;
+  font-weight: 600;
+  color: #333;
+}
+
+.form-group input[type="text"],
+.form-group input[type="email"],
+.form-group input[type="tel"],
+.form-group input[type="number"],
+.form-group input[type="time"],
+.form-group select,
+.form-group textarea {
+  width: 100%;
+  padding: 0.6rem;
+  border: 1px solid #ddd;
+  border-radius: 6px;
+  font-size: 1rem;
+  transition: border-color 0.2s;
+}
+
+.form-group input:focus,
+.form-group select:focus,
+.form-group textarea:focus {
+  outline: none;
+  border-color: var(--gpdan-primary);
+  box-shadow: 0 0 0 3px rgba(107, 16, 40, 0.1);
+}
+
+.form-group small {
+  display: block;
+  margin-top: 0.3rem;
+  color: #666;
+  font-size: 0.85rem;
+}
+
+/* Estilos específicos para configuración de horarios */
+.horarios-config-container {
+  display: grid;
+  gap: 1rem;
+}
+
+.horario-dia-card {
+  border: 1px solid #ddd;
+  border-radius: 8px;
+  padding: 1rem;
+  background-color: #f9f9f9;
+  transition: all 0.2s;
+}
+
+.horario-dia-card:hover {
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  border-color: var(--gpdan-primary);
+}
+
+.horario-dia-header {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 0.5rem;
+}
+
+.horario-dia-label {
+  min-width: 100px;
+  text-transform: capitalize;
+  font-weight: bold;
+  font-size: 1rem;
+  color: var(--gpdan-primary);
+}
+
+.horario-input-group {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.horario-input-group input[type="time"] {
+  padding: 0.5rem;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  font-size: 1rem;
+  width: 120px;
+}
+
+.horario-cortes-section {
+  margin-top: 0.5rem;
+  padding-left: 110px;
+}
+
+.horario-corte-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.3rem;
+  font-size: 0.9rem;
+  padding: 0.5rem;
+  background-color: white;
+  border-radius: 4px;
+  border: 1px solid #e0e0e0;
+}
+
+.horario-corte-item select,
+.horario-corte-item input[type="time"] {
+  padding: 0.3rem;
+  border-radius: 4px;
+  border: 1px solid #ccc;
+}
+
+.btn-remove-corte {
+  padding: 0.2rem 0.5rem;
+  background-color: #dc3545;
+  color: white;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 0.8rem;
+  transition: background-color 0.2s;
+}
+
+.btn-remove-corte:hover {
+  background-color: #c82333;
+}
+
+.btn-add-corte {
+  padding: 0.3rem 0.6rem;
+  background-color: #28a745;
+  color: white;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 0.8rem;
+  margin-top: 0.3rem;
+  transition: background-color 0.2s;
+}
+
+.btn-add-corte:hover {
+  background-color: #218838;
+}
+
+.horarios-info-box {
+  margin-top: 1rem;
+  padding: 1rem;
+  background-color: #e7f3ff;
+  border-radius: 4px;
+  border: 1px solid #b3d9ff;
+}
+
+.horarios-info-box strong {
+  color: var(--gpdan-primary);
+  display: block;
+  margin-bottom: 0.5rem;
+}
+
+.horarios-info-box p,
+.horarios-info-box ul {
+  margin: 0.5rem 0;
+  font-size: 0.9rem;
+  color: #333;
+}
+
+.horarios-info-box ul {
+  padding-left: 1.5rem;
+}
+
+/* Responsive para modales */
+@media (max-width: 768px) {
+  .modal-content {
+    max-width: 95%;
+    max-height: 95vh;
+  }
+  
+  .modal-header {
+    padding: 1rem;
+  }
+  
+  .modal-body {
+    padding: 1rem;
+  }
+  
+  .form-section {
+    padding: 1rem;
+  }
+  
+  .horario-cortes-section {
+    padding-left: 0;
+  }
+  
+  .horario-dia-header {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  
+  .horario-corte-item {
+    flex-wrap: wrap;
+  }
+}
