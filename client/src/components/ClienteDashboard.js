@@ -201,6 +201,55 @@ const ClienteDashboard = ({ user, onLogout }) => {
     });
   };
 
+  // Validar horarios límite configurados por comercial
+  const validarHorarioLimite = (fechaLlegada) => {
+    try {
+      const config = getUserConfigSync();
+      const limites = config?.limites;
+      
+      if (!limites) {
+        return { ok: true }; // Sin configuración, permitir
+      }
+
+      const ahora = new Date();
+      const diaActual = ['domingo', 'lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado'][ahora.getDay()];
+      const horaActual = ahora.getHours();
+      const minutosActuales = ahora.getMinutes();
+      const horaActualStr = `${horaActual.toString().padStart(2, '0')}:${minutosActuales.toString().padStart(2, '0')}`;
+      
+      const limiteHoy = limites[diaActual];
+      if (!limiteHoy) {
+        return { ok: true }; // Sin límite para hoy, permitir
+      }
+
+      // Obtener día de llegada
+      const fechaLlegadaObj = new Date(fechaLlegada + 'T00:00:00');
+      const diaLlegada = ['domingo', 'lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado'][fechaLlegadaObj.getDay()];
+      
+      // Buscar si hay un corte específico para este día de llegada
+      let horarioLimite = limiteHoy.hasta;
+      if (limiteHoy.cortes && limiteHoy.cortes.length > 0) {
+        const corteEspecifico = limiteHoy.cortes.find(c => c.llegada === diaLlegada);
+        if (corteEspecifico) {
+          horarioLimite = corteEspecifico.hasta;
+        }
+      }
+
+      // Comparar hora actual con límite
+      if (horaActualStr > horarioLimite) {
+        return {
+          ok: false,
+          razon: `Fuera de horario. Para pedidos con llegada el ${diaLlegada}, el límite es hasta las ${horarioLimite} hs del ${diaActual}.`
+        };
+      }
+
+      return { ok: true };
+    } catch (error) {
+      console.error('Error validando horario límite:', error);
+      return { ok: true }; // En caso de error, permitir
+    }
+  };
+
   const handleSubmit = async () => {
     if (newPedido.items.length === 0) {
       setMessage('Debe agregar al menos un item al pedido');
@@ -215,6 +264,13 @@ const ClienteDashboard = ({ user, onLogout }) => {
     const validacionFecha = validarFechaLlegada(newPedido.fechaLlegadaDeseada);
     if (!validacionFecha.ok) {
       setMessage(`Error en fecha: ${validacionFecha.razon}`);
+      return;
+    }
+
+    // Validar horario límite
+    const validacionHorario = validarHorarioLimite(newPedido.fechaLlegadaDeseada);
+    if (!validacionHorario.ok) {
+      setMessage(`⏰ ${validacionHorario.razon}`);
       return;
     }
 
@@ -805,7 +861,13 @@ const ClienteDashboard = ({ user, onLogout }) => {
                     if (!val.ok) {
                       setMessage(`Fecha no permitida: ${val.razon}`);
                     } else {
-                      setMessage('');
+                      // Validar también horario límite
+                      const valHorario = validarHorarioLimite(v);
+                      if (!valHorario.ok) {
+                        setMessage(`⏰ ${valHorario.razon}`);
+                      } else {
+                        setMessage('');
+                      }
                     }
                   }}
                   required
@@ -814,6 +876,51 @@ const ClienteDashboard = ({ user, onLogout }) => {
                 <small style={{ color: '#666' }}>
                   Dias habilitados: {(getUserConfigSync().diasLlegadaActivos || []).join(', ')}. Anticipacion minima: {getUserConfigSync().anticipacionHoras} hs.
                 </small>
+                
+                {/* Mostrar horarios límite si están configurados */}
+                {(() => {
+                  const config = getUserConfigSync();
+                  const limites = config?.limites;
+                  if (limites && newPedido.fechaLlegadaDeseada) {
+                    const ahora = new Date();
+                    const diaActual = ['domingo', 'lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado'][ahora.getDay()];
+                    const fechaLlegadaObj = new Date(newPedido.fechaLlegadaDeseada + 'T00:00:00');
+                    const diaLlegada = ['domingo', 'lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado'][fechaLlegadaObj.getDay()];
+                    const limiteHoy = limites[diaActual];
+                    
+                    if (limiteHoy) {
+                      let horarioLimite = limiteHoy.hasta;
+                      let esCorteEspecifico = false;
+                      
+                      if (limiteHoy.cortes && limiteHoy.cortes.length > 0) {
+                        const corteEspecifico = limiteHoy.cortes.find(c => c.llegada === diaLlegada);
+                        if (corteEspecifico) {
+                          horarioLimite = corteEspecifico.hasta;
+                          esCorteEspecifico = true;
+                        }
+                      }
+                      
+                      return (
+                        <div style={{
+                          marginTop: '0.5rem',
+                          padding: '0.75rem',
+                          backgroundColor: '#fff3cd',
+                          border: '1px solid #ffc107',
+                          borderRadius: '4px',
+                          fontSize: '0.9rem'
+                        }}>
+                          <strong>⏰ Horario límite:</strong> Hoy {diaActual} hasta las <strong>{horarioLimite} hs</strong>
+                          {esCorteEspecifico && (
+                            <div style={{ marginTop: '0.3rem', fontSize: '0.85rem', color: '#856404' }}>
+                              (Horario específico para llegada el {diaLlegada})
+                            </div>
+                          )}
+                        </div>
+                      );
+                    }
+                  }
+                  return null;
+                })()}
               </div>
 
               <div className="form-group full-width">
