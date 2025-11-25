@@ -599,6 +599,7 @@ const ComercialDashboard = ({ user, onLogout }) => {
                 </button>
               </div>
               
+              <div className="modal-body">
               <form onSubmit={crearCliente} className="cliente-form">
                 {/* Información Comercial */}
                 <div className="form-section">
@@ -887,6 +888,7 @@ const ComercialDashboard = ({ user, onLogout }) => {
                   </button>
                 </div>
               </form>
+              </div>
             </div>
           </div>
         )}
@@ -1108,6 +1110,7 @@ const ComercialDashboard = ({ user, onLogout }) => {
               </button>
             </div>
             
+            <div className="modal-body">
             <form onSubmit={actualizarPerfil} className="perfil-form">
               <div className="form-section">
                 <h5>👤 Información Personal</h5>
@@ -1170,6 +1173,7 @@ const ComercialDashboard = ({ user, onLogout }) => {
                 </button>
               </div>
             </form>
+            </div>
           </div>
         </div>
       )}
