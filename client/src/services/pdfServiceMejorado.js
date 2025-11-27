@@ -107,8 +107,20 @@ export const generateGuiaPedidosDia = async (pedidos, fecha = new Date()) => {
   // Usar la fecha pasada como parámetro (ya viene filtrada correctamente)
   let fechaEntregaObjetivo = fecha;
   
+  // Formatear fecha usando UTC para evitar problemas de zona horaria
+  const formatearFechaParaHeader = (fecha) => {
+    if (!fecha) return 'N/A';
+    const fechaObj = fecha instanceof Date ? fecha : new Date(fecha);
+    const day = fechaObj.getUTCDate().toString().padStart(2, '0');
+    const month = (fechaObj.getUTCMonth() + 1).toString().padStart(2, '0');
+    const year = fechaObj.getUTCFullYear();
+    return `${day}/${month}/${year}`;
+  };
+  
+  const fechaFormateada = formatearFechaParaHeader(fechaEntregaObjetivo);
+  
   // Header mejorado con logo GPDAN/DANBRED usando la fecha de entrega objetivo
-  let yPosition = addGPDANHeader(pdf, `GUÍA DE PEDIDOS - FECHA DE ENTREGA: ${fechaEntregaObjetivo.toLocaleDateString('es-AR')}`);
+  let yPosition = addGPDANHeader(pdf, `GUÍA DE PEDIDOS - FECHA DE ENTREGA: ${fechaFormateada}`);
   
   yPosition += 8;
   pdf.setFontSize(13);
@@ -120,7 +132,7 @@ export const generateGuiaPedidosDia = async (pedidos, fecha = new Date()) => {
   pdf.setFontSize(10);
   pdf.setFont('helvetica', 'normal');
   pdf.setTextColor(100, 100, 100);
-  pdf.text(`Fecha de Entrega: ${fechaEntregaObjetivo.toLocaleDateString('es-AR')}`, pageWidth / 2, yPosition, { align: 'center' });
+  pdf.text(`Fecha de Entrega: ${fechaFormateada}`, pageWidth / 2, yPosition, { align: 'center' });
   
   yPosition += 12;
 
