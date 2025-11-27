@@ -104,40 +104,8 @@ export const generateGuiaPedidosDia = async (pedidos, fecha = new Date()) => {
     }
   }
 
-  // Determinar la fecha de entrega más común o la fecha objetivo
-  let fechaEntregaObjetivo = fecha; // Por defecto usar la fecha pasada como parámetro
-  
-  if (pedidosRegistrados.length > 0) {
-    // Recopilar todas las fechas de entrega válidas
-    const fechasEntrega = [];
-    pedidosRegistrados.forEach(pedido => {
-      const fechaLlegada = convertirFechaADate(pedido.fechaLlegadaDeseada);
-      const fechaEntrega = convertirFechaADate(pedido.fechaEntrega);
-      const fechaPedido = convertirFechaADate(pedido.fechaPedido);
-      
-      // Prioridad: fechaLlegadaDeseada > fechaEntrega > fechaPedido
-      const fechaFinal = fechaLlegada || fechaEntrega || fechaPedido;
-      if (fechaFinal) {
-        fechasEntrega.push(fechaFinal);
-      }
-    });
-    
-    // Si hay fechas de entrega, usar la más común o la primera
-    if (fechasEntrega.length > 0) {
-      // Contar frecuencia de fechas (por día)
-      const conteoFechas = {};
-      fechasEntrega.forEach(fecha => {
-        const fechaStr = fecha.toDateString();
-        conteoFechas[fechaStr] = (conteoFechas[fechaStr] || 0) + 1;
-      });
-      
-      // Encontrar la fecha más común
-      const fechaMasComun = Object.entries(conteoFechas)
-        .sort(([,a], [,b]) => b - a)[0][0];
-      
-      fechaEntregaObjetivo = new Date(fechaMasComun);
-    }
-  }
+  // Usar la fecha pasada como parámetro (ya viene filtrada correctamente)
+  let fechaEntregaObjetivo = fecha;
   
   // Header mejorado con logo GPDAN/DANBRED usando la fecha de entrega objetivo
   let yPosition = addGPDANHeader(pdf, `GUÍA DE PEDIDOS - FECHA DE ENTREGA: ${fechaEntregaObjetivo.toLocaleDateString('es-AR')}`);
@@ -164,7 +132,7 @@ export const generateGuiaPedidosDia = async (pedidos, fecha = new Date()) => {
   pdf.setFontSize(11);
   pdf.setFont('helvetica', 'bold');
   pdf.setTextColor(139, 21, 56);
-  pdf.text('📊 RESUMEN DEL DÍA', margin + 5, yPosition);
+  pdf.text('RESUMEN DEL DIA', margin + 5, yPosition);
   yPosition += 8;
   
   pdf.setFontSize(9);
