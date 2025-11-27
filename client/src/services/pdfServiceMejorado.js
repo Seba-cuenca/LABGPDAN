@@ -77,7 +77,12 @@ export const generateGuiaPedidosDia = async (pedidos, fecha = new Date()) => {
       }
       // Si es string, intentar convertir
       else if (typeof fecha === 'string') {
-        fechaObj = new Date(fecha);
+        // Si es formato YYYY-MM-DD, agregar hora para evitar problemas de zona horaria
+        if (/^\d{4}-\d{2}-\d{2}$/.test(fecha)) {
+          fechaObj = new Date(fecha + 'T00:00:00');
+        } else {
+          fechaObj = new Date(fecha);
+        }
       }
       // Si ya es una fecha
       else if (fecha instanceof Date) {
@@ -239,9 +244,19 @@ export const generateGuiaPedidosDia = async (pedidos, fecha = new Date()) => {
     
     // Función helper para convertir cualquier fecha a string para mostrar en tabla
     function convertirFechaParaTabla(fecha) {
+      // Si es string en formato YYYY-MM-DD, extraer directamente día y mes
+      if (typeof fecha === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(fecha)) {
+        const [year, month, day] = fecha.split('-');
+        return `${day}/${month}`;
+      }
+      
       const fechaObj = convertirFechaADate(fecha);
       if (!fechaObj) return 'N/A';
-      return fechaObj.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' });
+      
+      // Usar UTC para evitar problemas de zona horaria
+      const day = fechaObj.getUTCDate().toString().padStart(2, '0');
+      const month = (fechaObj.getUTCMonth() + 1).toString().padStart(2, '0');
+      return `${day}/${month}`;
     }
 
     // Prioridad: fechaLlegadaDeseada > fechaEntrega > fechaPedido

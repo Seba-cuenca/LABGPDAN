@@ -861,45 +861,52 @@ Email: ${remitente}`;
     }
 
     const pedidosFiltrados = pedidos.filter(pedido => {
-      // Obtener la fecha de entrega del pedido (prioridad: fechaLlegadaDeseada > fechaEntrega > fechaPedido)
-      let fechaPedido = null;
+      // Obtener la fecha de LLEGADA DESEADA del pedido (NO la fecha de creación)
+      let fechaLlegada = null;
       
       if (pedido.fechaLlegadaDeseada) {
-        fechaPedido = pedido.fechaLlegadaDeseada.toDate ? pedido.fechaLlegadaDeseada.toDate() : new Date(pedido.fechaLlegadaDeseada);
-      } else if (pedido.fechaEntrega) {
-        fechaPedido = pedido.fechaEntrega.toDate ? pedido.fechaEntrega.toDate() : new Date(pedido.fechaEntrega);
-      } else if (pedido.fechaPedido) {
-        fechaPedido = pedido.fechaPedido.toDate ? pedido.fechaPedido.toDate() : new Date(pedido.fechaPedido);
+        // Convertir a Date si es Timestamp de Firebase
+        if (pedido.fechaLlegadaDeseada.toDate) {
+          fechaLlegada = pedido.fechaLlegadaDeseada.toDate();
+        } else if (typeof pedido.fechaLlegadaDeseada === 'string') {
+          // Si es string, asegurarse de que sea formato YYYY-MM-DD
+          fechaLlegada = new Date(pedido.fechaLlegadaDeseada + 'T00:00:00');
+        } else {
+          fechaLlegada = new Date(pedido.fechaLlegadaDeseada);
+        }
       }
 
-      // Si no tiene fecha válida, incluirlo si es un pedido registrado
-      if (!fechaPedido || isNaN(fechaPedido.getTime())) {
-        console.log(`⚠️ Pedido ${pedido.numeroPedido} sin fecha válida, incluyendo si está registrado`);
-        return ['registrado', 'pendiente', 'en_proceso', 'listo'].includes(pedido.estado);
+      // Si no tiene fecha de llegada válida, NO incluirlo en la guía
+      if (!fechaLlegada || isNaN(fechaLlegada.getTime())) {
+        console.log(`⚠️ Pedido ${pedido.numeroPedido} sin fechaLlegadaDeseada válida, EXCLUIDO de la guía`);
+        return false;
       }
 
-      const fechaPedidoStr = fechaPedido.toISOString().split('T')[0];
-      console.log(`📅 Pedido ${pedido.numeroPedido}: fecha=${fechaPedidoStr}, estado=${pedido.estado}`);
+      // Convertir a string YYYY-MM-DD para comparación exacta
+      const fechaLlegadaStr = fechaLlegada.toISOString().split('T')[0];
+      console.log(`📅 Pedido ${pedido.numeroPedido}: fechaLlegada=${fechaLlegadaStr}, filtro=${filtro.fechaEspecifica}, estado=${pedido.estado}`);
 
       let cumpleFiltro = false;
       switch (filtro.tipo) {
         case 'dia':
-          cumpleFiltro = fechaPedidoStr === filtro.fechaEspecifica;
+          // Comparación EXACTA de fechas
+          cumpleFiltro = fechaLlegadaStr === filtro.fechaEspecifica;
+          console.log(`  → Comparando: "${fechaLlegadaStr}" === "${filtro.fechaEspecifica}" = ${cumpleFiltro}`);
           break;
         
         case 'semana':
           if (!filtro.semanaInicio || !filtro.semanaFin) {
-            cumpleFiltro = true; // Si no hay rango definido, incluir todos
+            cumpleFiltro = true;
           } else {
-            cumpleFiltro = fechaPedidoStr >= filtro.semanaInicio && fechaPedidoStr <= filtro.semanaFin;
+            cumpleFiltro = fechaLlegadaStr >= filtro.semanaInicio && fechaLlegadaStr <= filtro.semanaFin;
           }
           break;
         
         case 'mes':
           if (!filtro.mes) {
-            cumpleFiltro = true; // Si no hay mes definido, incluir todos
+            cumpleFiltro = true;
           } else {
-            cumpleFiltro = fechaPedidoStr.startsWith(filtro.mes);
+            cumpleFiltro = fechaLlegadaStr.startsWith(filtro.mes);
           }
           break;
         
@@ -907,10 +914,13 @@ Email: ${remitente}`;
           cumpleFiltro = true;
       }
 
-      // Solo incluir pedidos que estén en estados procesables
+      // Solo incluir pedidos que estén en estados procesables Y cumplan el filtro de fecha
       const esEstadoProcesable = ['registrado', 'pendiente', 'en_proceso', 'listo'].includes(pedido.estado);
+      const incluir = cumpleFiltro && esEstadoProcesable;
       
-      return cumpleFiltro && esEstadoProcesable;
+      console.log(`  → Incluir: ${incluir} (cumpleFiltro=${cumpleFiltro}, esEstadoProcesable=${esEstadoProcesable})`);
+      
+      return incluir;
     });
 
     console.log(`✅ Pedidos filtrados: ${pedidosFiltrados.length} de ${pedidos.length}`);
@@ -1878,10 +1888,29 @@ Email: ${remitente}`;
   };
 
   const formatDate = (date) => {
+    if (!date) return 'N/A';
+    
+    // Si es string en formato YYYY-MM-DD, agregar hora para evitar problemas de zona horaria
+    if (typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      return new Date(date + 'T00:00:00').toLocaleDateString('es-AR');
+    }
+    
+    // Si es Timestamp de Firebase
+    if (date.toDate && typeof date.toDate === 'function') {
+      return date.toDate().toLocaleDateString('es-AR');
+    }
+    
     return new Date(date).toLocaleDateString('es-AR');
   };
 
   const formatDateTime = (date) => {
+    if (!date) return 'N/A';
+    
+    // Si es Timestamp de Firebase
+    if (date.toDate && typeof date.toDate === 'function') {
+      return date.toDate().toLocaleString('es-AR');
+    }
+    
     return new Date(date).toLocaleString('es-AR');
   };
 
