@@ -709,28 +709,40 @@ const ClienteDashboard = ({ user, onLogout }) => {
     return estadosTexto[estado] || estado;
   };
 
-  // FunciÃƒ³n mejorada para formatear fechas
+  // Función mejorada para formatear fechas
   const formatDate = (date) => {
     if (!date) return '';
 
     try {
+      let dateObj;
+
       // Si es un Timestamp de Firestore
       if (date && typeof date.toDate === 'function') {
-        return date.toDate().toLocaleDateString('es-AR');
+        dateObj = date.toDate();
       }
-
       // Si es un objeto con seconds (Firestore Timestamp serializado)
-      if (date && typeof date === 'object' && date.seconds) {
-        return new Date(date.seconds * 1000).toLocaleDateString('es-AR');
+      else if (date && typeof date === 'object' && date.seconds) {
+        dateObj = new Date(date.seconds * 1000);
+      }
+      // Si es un string de fecha YYYY-MM-DD sin hora
+      else if (typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date)) {
+        // Parsear manualmente para evitar problemas de timezone
+        const [year, month, day] = date.split('-').map(Number);
+        dateObj = new Date(year, month - 1, day);
+      }
+      else {
+        dateObj = new Date(date);
       }
 
-      // Si es una fecha normal o string
-      const dateObj = new Date(date);
       if (isNaN(dateObj.getTime())) {
         return '';
       }
 
-      return dateObj.toLocaleDateString('es-AR');
+      // Formatear manualmente para evitar problemas de timezone con toLocaleDateString
+      const day = dateObj.getDate();
+      const month = dateObj.getMonth() + 1;
+      const year = dateObj.getFullYear();
+      return `${day}/${month}/${year}`;
     } catch (error) {
       console.error('Error formateando fecha:', error, date);
       return '';

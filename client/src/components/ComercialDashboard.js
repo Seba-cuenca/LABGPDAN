@@ -16,7 +16,7 @@ const ComercialDashboard = ({ user, onLogout }) => {
   const [activeTab, setActiveTab] = useState('clientes');
   const [clienteSeleccionado, setClienteSeleccionado] = useState(null);
   const [weatherData, setWeatherData] = useState({});
-  
+
   const [nuevoCliente, setNuevoCliente] = useState({
     cuit: '',
     razonSocial: '',
@@ -41,7 +41,7 @@ const ComercialDashboard = ({ user, onLogout }) => {
     estadoNegociacion: 'inicial', // inicial, contactado, propuesta, negociacion, cerrado
     notas: ''
   });
-  
+
   // Estados para modal de perfil
   const [showPerfilModal, setShowPerfilModal] = useState(false);
   const [perfilData, setPerfilData] = useState({
@@ -55,13 +55,53 @@ const ComercialDashboard = ({ user, onLogout }) => {
     fetchPedidos();
   }, []);
 
+  // Función para formatear fechas de manera consistente
+  const formatDate = (date) => {
+    if (!date) return '';
+
+    try {
+      let dateObj;
+
+      // Si es un Timestamp de Firestore
+      if (date && typeof date.toDate === 'function') {
+        dateObj = date.toDate();
+      }
+      // Si es un objeto con seconds (Firestore Timestamp serializado)
+      else if (date && typeof date === 'object' && date.seconds) {
+        dateObj = new Date(date.seconds * 1000);
+      }
+      // Si es un string de fecha YYYY-MM-DD sin hora
+      else if (typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date)) {
+        // Parsear manualmente para evitar problemas de timezone
+        const [year, month, day] = date.split('-').map(Number);
+        dateObj = new Date(year, month - 1, day);
+      }
+      else {
+        dateObj = new Date(date);
+      }
+
+      if (isNaN(dateObj.getTime())) {
+        return '';
+      }
+
+      // Formatear manualmente para evitar problemas de timezone con toLocaleDateString
+      const day = dateObj.getDate();
+      const month = dateObj.getMonth() + 1;
+      const year = dateObj.getFullYear();
+      return `${day}/${month}/${year}`;
+    } catch (error) {
+      console.error('Error formateando fecha:', error, date);
+      return '';
+    }
+  };
+
   const fetchClientes = async () => {
     try {
       const clientesData = await userService.getUsers();
-      const clientesFiltrados = clientesData.filter(u => 
+      const clientesFiltrados = clientesData.filter(u =>
         u.role === 'cliente' && u.activo !== false && u.eliminado !== true
       );
-      const eliminados = clientesData.filter(u => 
+      const eliminados = clientesData.filter(u =>
         u.role === 'cliente' && (u.eliminado === true || u.activo === false)
       );
       setClientes(clientesFiltrados);
@@ -92,7 +132,7 @@ const ComercialDashboard = ({ user, onLogout }) => {
       setMessage('❌ Debe especificar un motivo de eliminación');
       return;
     }
-    
+
     try {
       await userService.updateUser(cliente.id, {
         activo: false,
@@ -113,7 +153,7 @@ const ComercialDashboard = ({ user, onLogout }) => {
     if (!window.confirm(`⚠️ ¿Eliminar PERMANENTEMENTE a "${cliente.razonSocial || cliente.nombreFantasia}"?\n\nEsta acción NO se puede deshacer.\nSe borrarán todos sus datos del sistema.`)) {
       return;
     }
-    
+
     setLoading(true);
     try {
       await userService.deleteUser(cliente.id);
@@ -145,7 +185,7 @@ const ComercialDashboard = ({ user, onLogout }) => {
         humedad: Math.round(Math.random() * 40 + 40), // 40-80%
         viento: Math.round(Math.random() * 20 + 5) // 5-25 km/h
       };
-      
+
       setWeatherData(prev => ({
         ...prev,
         [`${ciudad}-${provincia}`]: climaSimulado
@@ -162,13 +202,13 @@ const ComercialDashboard = ({ user, onLogout }) => {
         lat: -34.6037 + (Math.random() - 0.5) * 10, // Alrededor de Buenos Aires
         lng: -58.3816 + (Math.random() - 0.5) * 10
       };
-      
+
       setNuevoCliente(prev => ({
         ...prev,
         latitud: coordenadasSimuladas.lat.toFixed(6),
         longitud: coordenadasSimuladas.lng.toFixed(6)
       }));
-      
+
       return coordenadasSimuladas;
     } catch (error) {
       console.error('Error obteniendo coordenadas:', error);
@@ -180,21 +220,21 @@ const ComercialDashboard = ({ user, onLogout }) => {
   const actualizarPerfil = async (e) => {
     e.preventDefault();
     setLoading(true);
-    
+
     try {
       await userService.updateUser(user.id, {
         nombre: perfilData.nombre,
         email: perfilData.email,
         telefono: perfilData.telefono
       });
-      
+
       // Actualizar usuario en localStorage
       const updatedUser = { ...user, ...perfilData };
       localStorage.setItem('user', JSON.stringify(updatedUser));
-      
+
       setMessage('✅ Perfil actualizado exitosamente');
       setShowPerfilModal(false);
-      
+
     } catch (error) {
       console.error('Error actualizando perfil:', error);
     } finally {
@@ -239,15 +279,15 @@ const ComercialDashboard = ({ user, onLogout }) => {
           sabado: 24,
           domingo: 48
         },
-        diasLlegadaActivos: ['martes','miercoles','jueves','viernes','sabado','domingo'],
+        diasLlegadaActivos: ['martes', 'miercoles', 'jueves', 'viernes', 'sabado', 'domingo'],
         limites: {
-          lunes:    { hasta: '23:00', cortes: [{ llegada: 'martes', hasta: '12:00' }] },
-          martes:   { hasta: '12:00', cortes: [{ llegada: 'miercoles', hasta: '12:00' }] },
-          miercoles:{ hasta: '23:00', cortes: [{ llegada: 'jueves', hasta: '23:00' }] },
-          jueves:   { hasta: '23:00', cortes: [{ llegada: 'viernes', hasta: '23:00' }] },
-          viernes:  { hasta: '20:00', cortes: [{ llegada: 'sabado', hasta: '20:00' }] },
-          sabado:   { hasta: '00:00', cortes: [] },
-          domingo:  { hasta: '23:00', cortes: [{ llegada: 'lunes', hasta: '23:00' }] }
+          lunes: { hasta: '23:00', cortes: [{ llegada: 'martes', hasta: '12:00' }] },
+          martes: { hasta: '12:00', cortes: [{ llegada: 'miercoles', hasta: '12:00' }] },
+          miercoles: { hasta: '23:00', cortes: [{ llegada: 'jueves', hasta: '23:00' }] },
+          jueves: { hasta: '23:00', cortes: [{ llegada: 'viernes', hasta: '23:00' }] },
+          viernes: { hasta: '20:00', cortes: [{ llegada: 'sabado', hasta: '20:00' }] },
+          sabado: { hasta: '00:00', cortes: [] },
+          domingo: { hasta: '23:00', cortes: [{ llegada: 'lunes', hasta: '23:00' }] }
         }
       };
 
@@ -280,7 +320,7 @@ const ComercialDashboard = ({ user, onLogout }) => {
 
   const verDetalleCliente = async (cliente) => {
     setClienteSeleccionado(cliente);
-    
+
     // Clima deshabilitado (datos simulados confusos)
     // if (cliente.ciudad && cliente.provincia) {
     //   await obtenerClima(cliente.ciudad, provincia);
@@ -307,7 +347,7 @@ const ComercialDashboard = ({ user, onLogout }) => {
   const getEstadisticasCliente = (clienteId) => {
     const pedidosCliente = pedidos.filter(p => p.clienteId === clienteId);
     const totalPedidos = pedidosCliente.length;
-    
+
     // Solo contar dosis de pedidos que NO han sido recibidos/confirmados por el cliente
     // Los pedidos con estado 'recibido' ya fueron confirmados y no deben contar en las dosis pendientes
     const pedidosNoRecibidos = pedidosCliente.filter(p => p.estado !== 'recibido');
@@ -317,11 +357,11 @@ const ComercialDashboard = ({ user, onLogout }) => {
       }
       return sum + (parseInt(p.cantidad) || 0);
     }, 0);
-    
+
     const pedidosConQuejas = pedidosCliente.filter(p => p.tieneQuejas).length;
     const satisfaccion = totalPedidos > 0 ? Math.round(((totalPedidos - pedidosConQuejas) / totalPedidos) * 100) : 100;
-    
-    const ultimoPedido = pedidosCliente.length > 0 ? 
+
+    const ultimoPedido = pedidosCliente.length > 0 ?
       pedidosCliente.sort((a, b) => new Date(b.fechaPedido) - new Date(a.fechaPedido))[0] : null;
 
     return {
@@ -368,8 +408,8 @@ const ComercialDashboard = ({ user, onLogout }) => {
           </div>
           <div className="user-info">
             <span>Bienvenido, {user?.username}</span>
-            <button 
-              onClick={() => setShowPerfilModal(true)} 
+            <button
+              onClick={() => setShowPerfilModal(true)}
               className="btn btn-secondary"
               style={{ marginRight: '0.5rem', padding: '0.3rem 0.6rem', fontSize: '0.8rem' }}
             >
@@ -462,7 +502,7 @@ const ComercialDashboard = ({ user, onLogout }) => {
               {!mostrarEliminados && clientes.map(cliente => {
                 const stats = getEstadisticasCliente(cliente.id);
                 const clima = weatherData[`${cliente.ciudad}-${cliente.provincia}`];
-                
+
                 return (
                   <div key={cliente.id} className="cliente-comercial-card">
                     <div className="cliente-header">
@@ -471,13 +511,13 @@ const ComercialDashboard = ({ user, onLogout }) => {
                         <p>{cliente.ciudad}, {cliente.provincia}</p>
                       </div>
                       <div className="cliente-badges">
-                        <span 
+                        <span
                           className="badge"
                           style={{ backgroundColor: getColorEstado(cliente.estadoNegociacion) }}
                         >
                           {cliente.estadoNegociacion || 'inicial'}
                         </span>
-                        <span 
+                        <span
                           className="badge"
                           style={{ backgroundColor: getColorPrioridad(cliente.prioridadComercial) }}
                         >
@@ -549,14 +589,14 @@ const ComercialDashboard = ({ user, onLogout }) => {
                   </div>
                 );
               })}
-              
+
               {/* Lista de Clientes Eliminados */}
               {mostrarEliminados && clientesEliminados.map(cliente => (
                 <div key={cliente.id} className="cliente-comercial-card" style={{ backgroundColor: '#fff3cd', borderLeft: '4px solid #ffc107' }}>
                   <div className="cliente-header">
                     <div className="cliente-info">
                       <h4>{cliente.razonSocial || cliente.nombreFantasia}</h4>
-                      <p>🗑️ Eliminado: {cliente.fechaEliminacion ? new Date(cliente.fechaEliminacion.seconds * 1000).toLocaleDateString('es-AR') : 'N/A'}</p>
+                      <p>🗑️ Eliminado: {formatDate(cliente.fechaEliminacion)}</p>
                       {cliente.motivoEliminacion && (
                         <p style={{ color: '#856404', fontSize: '0.9rem', marginTop: '5px' }}>
                           <strong>Motivo:</strong> {cliente.motivoEliminacion}
@@ -591,303 +631,303 @@ const ComercialDashboard = ({ user, onLogout }) => {
             <div className="modal-content cliente-form-modal">
               <div className="modal-header">
                 <h4>Nuevo Cliente</h4>
-                <button 
+                <button
                   className="modal-close"
                   onClick={() => setShowClienteForm(false)}
                 >
                   ×
                 </button>
               </div>
-              
+
               <div className="modal-body">
-              <form onSubmit={crearCliente} className="cliente-form">
-                {/* Información Comercial */}
-                <div className="form-section">
-                  <h5>📊 Información Comercial</h5>
-                  
-                  <div className="form-row">
-                    <div className="form-group">
-                      <label>Tipo de Cliente:</label>
-                      <select
-                        value={nuevoCliente.tipoCliente}
-                        onChange={(e) => setNuevoCliente({...nuevoCliente, tipoCliente: e.target.value})}
-                        required
-                      >
-                        <option value="potencial">Potencial</option>
-                        <option value="activo">Activo</option>
-                        <option value="inactivo">Inactivo</option>
-                      </select>
+                <form onSubmit={crearCliente} className="cliente-form">
+                  {/* Información Comercial */}
+                  <div className="form-section">
+                    <h5>📊 Información Comercial</h5>
+
+                    <div className="form-row">
+                      <div className="form-group">
+                        <label>Tipo de Cliente:</label>
+                        <select
+                          value={nuevoCliente.tipoCliente}
+                          onChange={(e) => setNuevoCliente({ ...nuevoCliente, tipoCliente: e.target.value })}
+                          required
+                        >
+                          <option value="potencial">Potencial</option>
+                          <option value="activo">Activo</option>
+                          <option value="inactivo">Inactivo</option>
+                        </select>
+                      </div>
+
+                      <div className="form-group">
+                        <label>Estado de Negociación:</label>
+                        <select
+                          value={nuevoCliente.estadoNegociacion}
+                          onChange={(e) => setNuevoCliente({ ...nuevoCliente, estadoNegociacion: e.target.value })}
+                          required
+                        >
+                          <option value="inicial">Inicial</option>
+                          <option value="contactado">Contactado</option>
+                          <option value="propuesta">Propuesta Enviada</option>
+                          <option value="negociacion">En Negociación</option>
+                          <option value="cerrado">Cerrado</option>
+                        </select>
+                      </div>
                     </div>
-                    
-                    <div className="form-group">
-                      <label>Estado de Negociación:</label>
-                      <select
-                        value={nuevoCliente.estadoNegociacion}
-                        onChange={(e) => setNuevoCliente({...nuevoCliente, estadoNegociacion: e.target.value})}
-                        required
-                      >
-                        <option value="inicial">Inicial</option>
-                        <option value="contactado">Contactado</option>
-                        <option value="propuesta">Propuesta Enviada</option>
-                        <option value="negociacion">En Negociación</option>
-                        <option value="cerrado">Cerrado</option>
-                      </select>
+
+                    <div className="form-row">
+                      <div className="form-group">
+                        <label>Prioridad Comercial:</label>
+                        <select
+                          value={nuevoCliente.prioridadComercial}
+                          onChange={(e) => setNuevoCliente({ ...nuevoCliente, prioridadComercial: e.target.value })}
+                          required
+                        >
+                          <option value="alta">Alta</option>
+                          <option value="media">Media</option>
+                          <option value="baja">Baja</option>
+                        </select>
+                      </div>
+
+
+                    </div>
+
+                    <div className="form-row">
+                      <div className="form-group">
+                        <label>Fecha de Prospección:</label>
+                        <input
+                          type="date"
+                          value={nuevoCliente.fechaProspeccion}
+                          onChange={(e) => setNuevoCliente({ ...nuevoCliente, fechaProspeccion: e.target.value })}
+                          required
+                        />
+                      </div>
+
+                      <div className="form-group">
+                        <label>Vendedor Asignado:</label>
+                        <input
+                          type="text"
+                          value={nuevoCliente.vendedorAsignado}
+                          onChange={(e) => setNuevoCliente({ ...nuevoCliente, vendedorAsignado: e.target.value })}
+                          required
+                        />
+                      </div>
                     </div>
                   </div>
 
-                  <div className="form-row">
-                    <div className="form-group">
-                      <label>Prioridad Comercial:</label>
-                      <select
-                        value={nuevoCliente.prioridadComercial}
-                        onChange={(e) => setNuevoCliente({...nuevoCliente, prioridadComercial: e.target.value})}
-                        required
-                      >
-                        <option value="alta">Alta</option>
-                        <option value="media">Media</option>
-                        <option value="baja">Baja</option>
-                      </select>
-                    </div>
-                    
+                  {/* Información Básica */}
+                  <div className="form-section">
+                    <h5>🏢 Información Básica</h5>
 
-                  </div>
+                    <div className="form-row">
+                      <div className="form-group">
+                        <label>CUIT:</label>
+                        <input
+                          type="text"
+                          value={nuevoCliente.cuit}
+                          onChange={(e) => setNuevoCliente({ ...nuevoCliente, cuit: e.target.value })}
+                          required
+                          placeholder="20-12345678-9"
+                        />
+                      </div>
 
-                  <div className="form-row">
-                    <div className="form-group">
-                      <label>Fecha de Prospección:</label>
-                      <input
-                        type="date"
-                        value={nuevoCliente.fechaProspeccion}
-                        onChange={(e) => setNuevoCliente({...nuevoCliente, fechaProspeccion: e.target.value})}
-                        required
-                      />
+                      <div className="form-group">
+                        <label>Razón Social:</label>
+                        <input
+                          type="text"
+                          value={nuevoCliente.razonSocial}
+                          onChange={(e) => setNuevoCliente({ ...nuevoCliente, razonSocial: e.target.value })}
+                          required
+                        />
+                      </div>
                     </div>
-                    
-                    <div className="form-group">
-                      <label>Vendedor Asignado:</label>
-                      <input
-                        type="text"
-                        value={nuevoCliente.vendedorAsignado}
-                        onChange={(e) => setNuevoCliente({...nuevoCliente, vendedorAsignado: e.target.value})}
-                        required
-                      />
-                    </div>
-                  </div>
-                </div>
 
-                {/* Información Básica */}
-                <div className="form-section">
-                  <h5>🏢 Información Básica</h5>
-                  
-                  <div className="form-row">
-                    <div className="form-group">
-                      <label>CUIT:</label>
-                      <input
-                        type="text"
-                        value={nuevoCliente.cuit}
-                        onChange={(e) => setNuevoCliente({...nuevoCliente, cuit: e.target.value})}
-                        required
-                        placeholder="20-12345678-9"
-                      />
+                    <div className="form-row">
+                      <div className="form-group">
+                        <label>Nombre Fantasía:</label>
+                        <input
+                          type="text"
+                          value={nuevoCliente.nombreFantasia}
+                          onChange={(e) => setNuevoCliente({ ...nuevoCliente, nombreFantasia: e.target.value })}
+                        />
+                      </div>
+
+                      <div className="form-group">
+                        <label>Email:</label>
+                        <input
+                          type="email"
+                          value={nuevoCliente.email}
+                          onChange={(e) => setNuevoCliente({ ...nuevoCliente, email: e.target.value })}
+                          required
+                        />
+                      </div>
                     </div>
-                    
-                    <div className="form-group">
-                      <label>Razón Social:</label>
-                      <input
-                        type="text"
-                        value={nuevoCliente.razonSocial}
-                        onChange={(e) => setNuevoCliente({...nuevoCliente, razonSocial: e.target.value})}
-                        required
-                      />
+
+                    <div className="form-row">
+                      <div className="form-group">
+                        <label>Teléfono:</label>
+                        <input
+                          type="tel"
+                          value={nuevoCliente.telefono}
+                          onChange={(e) => setNuevoCliente({ ...nuevoCliente, telefono: e.target.value })}
+                          required
+                        />
+                      </div>
                     </div>
                   </div>
 
-                  <div className="form-row">
-                    <div className="form-group">
-                      <label>Nombre Fantasía:</label>
+                  {/* Ubicación */}
+                  <div className="form-section">
+                    <h5>📍 Ubicación</h5>
+
+                    <div className="form-group full-width">
+                      <label>Dirección:</label>
                       <input
                         type="text"
-                        value={nuevoCliente.nombreFantasia}
-                        onChange={(e) => setNuevoCliente({...nuevoCliente, nombreFantasia: e.target.value})}
+                        value={nuevoCliente.direccion}
+                        onChange={(e) => setNuevoCliente({ ...nuevoCliente, direccion: e.target.value })}
+                        required
                       />
                     </div>
-                    
+
+                    <div className="form-row">
+                      <div className="form-group">
+                        <label>Ciudad:</label>
+                        <input
+                          type="text"
+                          value={nuevoCliente.ciudad}
+                          onChange={(e) => setNuevoCliente({ ...nuevoCliente, ciudad: e.target.value })}
+                          required
+                        />
+                      </div>
+
+                      <div className="form-group">
+                        <label>Provincia:</label>
+                        <input
+                          type="text"
+                          value={nuevoCliente.provincia}
+                          onChange={(e) => setNuevoCliente({ ...nuevoCliente, provincia: e.target.value })}
+                          required
+                        />
+                      </div>
+
+                      <div className="form-group">
+                        <label>Código Postal:</label>
+                        <input
+                          type="text"
+                          value={nuevoCliente.codigoPostal}
+                          onChange={(e) => setNuevoCliente({ ...nuevoCliente, codigoPostal: e.target.value })}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="form-row">
+                      <div className="form-group">
+                        <label>Latitud:</label>
+                        <input
+                          type="number"
+                          step="any"
+                          value={nuevoCliente.latitud}
+                          onChange={(e) => setNuevoCliente({ ...nuevoCliente, latitud: e.target.value })}
+                          placeholder="Ej: -34.6037"
+                        />
+                      </div>
+
+                      <div className="form-group">
+                        <label>Longitud:</label>
+                        <input
+                          type="number"
+                          step="any"
+                          value={nuevoCliente.longitud}
+                          onChange={(e) => setNuevoCliente({ ...nuevoCliente, longitud: e.target.value })}
+                          placeholder="Ej: -58.3816"
+                        />
+                      </div>
+
+                      <div className="form-group">
+                        <button
+                          type="button"
+                          className="btn btn-secondary"
+                          onClick={() => obtenerCoordenadas(nuevoCliente.direccion, nuevoCliente.ciudad, nuevoCliente.provincia)}
+                        >
+                          📍 Obtener Coordenadas
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Contacto */}
+                  <div className="form-section">
+                    <h5>👤 Contacto</h5>
+
+                    <div className="form-row">
+                      <div className="form-group">
+                        <label>Nombre del Contacto:</label>
+                        <input
+                          type="text"
+                          value={nuevoCliente.contactoNombre}
+                          onChange={(e) => setNuevoCliente({ ...nuevoCliente, contactoNombre: e.target.value })}
+                        />
+                      </div>
+
+                      <div className="form-group">
+                        <label>Teléfono del Contacto:</label>
+                        <input
+                          type="tel"
+                          value={nuevoCliente.contactoTelefono}
+                          onChange={(e) => setNuevoCliente({ ...nuevoCliente, contactoTelefono: e.target.value })}
+                        />
+                      </div>
+                    </div>
+
                     <div className="form-group">
-                      <label>Email:</label>
+                      <label>Email del Contacto:</label>
                       <input
                         type="email"
-                        value={nuevoCliente.email}
-                        onChange={(e) => setNuevoCliente({...nuevoCliente, email: e.target.value})}
-                        required
+                        value={nuevoCliente.contactoEmail}
+                        onChange={(e) => setNuevoCliente({ ...nuevoCliente, contactoEmail: e.target.value })}
                       />
                     </div>
                   </div>
 
-                  <div className="form-row">
-                    <div className="form-group">
-                      <label>Teléfono:</label>
-                      <input
-                        type="tel"
-                        value={nuevoCliente.telefono}
-                        onChange={(e) => setNuevoCliente({...nuevoCliente, telefono: e.target.value})}
-                        required
-                      />
-                    </div>
-                  </div>
-                </div>
+                  {/* Notas */}
+                  <div className="form-section">
+                    <h5>📝 Notas y Observaciones</h5>
 
-                {/* Ubicación */}
-                <div className="form-section">
-                  <h5>📍 Ubicación</h5>
-                  
-                  <div className="form-group full-width">
-                    <label>Dirección:</label>
-                    <input
-                      type="text"
-                      value={nuevoCliente.direccion}
-                      onChange={(e) => setNuevoCliente({...nuevoCliente, direccion: e.target.value})}
-                      required
-                    />
-                  </div>
+                    <div className="form-group full-width">
+                      <label>Notas Comerciales:</label>
+                      <textarea
+                        value={nuevoCliente.notas}
+                        onChange={(e) => setNuevoCliente({ ...nuevoCliente, notas: e.target.value })}
+                        rows="3"
+                        placeholder="Notas sobre el proceso comercial, intereses del cliente, etc."
+                      />
+                    </div>
 
-                  <div className="form-row">
-                    <div className="form-group">
-                      <label>Ciudad:</label>
-                      <input
-                        type="text"
-                        value={nuevoCliente.ciudad}
-                        onChange={(e) => setNuevoCliente({...nuevoCliente, ciudad: e.target.value})}
-                        required
-                      />
-                    </div>
-                    
-                    <div className="form-group">
-                      <label>Provincia:</label>
-                      <input
-                        type="text"
-                        value={nuevoCliente.provincia}
-                        onChange={(e) => setNuevoCliente({...nuevoCliente, provincia: e.target.value})}
-                        required
-                      />
-                    </div>
-                    
-                    <div className="form-group">
-                      <label>Código Postal:</label>
-                      <input
-                        type="text"
-                        value={nuevoCliente.codigoPostal}
-                        onChange={(e) => setNuevoCliente({...nuevoCliente, codigoPostal: e.target.value})}
+                    <div className="form-group full-width">
+                      <label>Observaciones Generales:</label>
+                      <textarea
+                        value={nuevoCliente.observaciones}
+                        onChange={(e) => setNuevoCliente({ ...nuevoCliente, observaciones: e.target.value })}
+                        rows="3"
+                        placeholder="Observaciones adicionales..."
                       />
                     </div>
                   </div>
 
-                  <div className="form-row">
-                    <div className="form-group">
-                      <label>Latitud:</label>
-                      <input
-                        type="number"
-                        step="any"
-                        value={nuevoCliente.latitud}
-                        onChange={(e) => setNuevoCliente({...nuevoCliente, latitud: e.target.value})}
-                        placeholder="Ej: -34.6037"
-                      />
-                    </div>
-                    
-                    <div className="form-group">
-                      <label>Longitud:</label>
-                      <input
-                        type="number"
-                        step="any"
-                        value={nuevoCliente.longitud}
-                        onChange={(e) => setNuevoCliente({...nuevoCliente, longitud: e.target.value})}
-                        placeholder="Ej: -58.3816"
-                      />
-                    </div>
-                    
-                    <div className="form-group">
-                      <button
-                        type="button"
-                        className="btn btn-secondary"
-                        onClick={() => obtenerCoordenadas(nuevoCliente.direccion, nuevoCliente.ciudad, nuevoCliente.provincia)}
-                      >
-                        📍 Obtener Coordenadas
-                      </button>
-                    </div>
+                  <div className="form-actions">
+                    <button type="submit" className="btn btn-success" disabled={loading}>
+                      {loading ? 'Creando...' : '✅ Crear Cliente'}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      onClick={() => setShowClienteForm(false)}
+                    >
+                      Cancelar
+                    </button>
                   </div>
-                </div>
-
-                {/* Contacto */}
-                <div className="form-section">
-                  <h5>👤 Contacto</h5>
-                  
-                  <div className="form-row">
-                    <div className="form-group">
-                      <label>Nombre del Contacto:</label>
-                      <input
-                        type="text"
-                        value={nuevoCliente.contactoNombre}
-                        onChange={(e) => setNuevoCliente({...nuevoCliente, contactoNombre: e.target.value})}
-                      />
-                    </div>
-                    
-                    <div className="form-group">
-                      <label>Teléfono del Contacto:</label>
-                      <input
-                        type="tel"
-                        value={nuevoCliente.contactoTelefono}
-                        onChange={(e) => setNuevoCliente({...nuevoCliente, contactoTelefono: e.target.value})}
-                      />
-                    </div>
-                  </div>
-
-                  <div className="form-group">
-                    <label>Email del Contacto:</label>
-                    <input
-                      type="email"
-                      value={nuevoCliente.contactoEmail}
-                      onChange={(e) => setNuevoCliente({...nuevoCliente, contactoEmail: e.target.value})}
-                    />
-                  </div>
-                </div>
-
-                {/* Notas */}
-                <div className="form-section">
-                  <h5>📝 Notas y Observaciones</h5>
-                  
-                  <div className="form-group full-width">
-                    <label>Notas Comerciales:</label>
-                    <textarea
-                      value={nuevoCliente.notas}
-                      onChange={(e) => setNuevoCliente({...nuevoCliente, notas: e.target.value})}
-                      rows="3"
-                      placeholder="Notas sobre el proceso comercial, intereses del cliente, etc."
-                    />
-                  </div>
-
-                  <div className="form-group full-width">
-                    <label>Observaciones Generales:</label>
-                    <textarea
-                      value={nuevoCliente.observaciones}
-                      onChange={(e) => setNuevoCliente({...nuevoCliente, observaciones: e.target.value})}
-                      rows="3"
-                      placeholder="Observaciones adicionales..."
-                    />
-                  </div>
-                </div>
-
-                <div className="form-actions">
-                  <button type="submit" className="btn btn-success" disabled={loading}>
-                    {loading ? 'Creando...' : '✅ Crear Cliente'}
-                  </button>
-                  <button 
-                    type="button" 
-                    className="btn btn-secondary"
-                    onClick={() => setShowClienteForm(false)}
-                  >
-                    Cancelar
-                  </button>
-                </div>
-              </form>
+                </form>
               </div>
             </div>
           </div>
@@ -897,13 +937,13 @@ const ComercialDashboard = ({ user, onLogout }) => {
         {activeTab === 'mapa' && (
           <div className="comercial-mapa-section">
             <h3>🗺️ Mapa de Clientes</h3>
-            
+
             <div className="mapa-container">
               <div className="mapa-placeholder">
                 <div className="mapa-info">
                   <h4>📍 Distribución Geográfica de Clientes</h4>
                   <p>Visualización de clientes por ubicación geográfica</p>
-                  
+
                   <div className="ubicaciones-ejemplo">
                     <div className="ubicacion-item">
                       <span className="ubicacion-marker">📍</span>
@@ -912,7 +952,7 @@ const ComercialDashboard = ({ user, onLogout }) => {
                         <p>{clientes.filter(c => c.provincia === 'Buenos Aires').length} clientes</p>
                       </div>
                     </div>
-                    
+
                     <div className="ubicacion-item">
                       <span className="ubicacion-marker">📍</span>
                       <div className="ubicacion-info">
@@ -920,7 +960,7 @@ const ComercialDashboard = ({ user, onLogout }) => {
                         <p>{clientes.filter(c => c.provincia === 'Córdoba').length} clientes</p>
                       </div>
                     </div>
-                    
+
                     <div className="ubicacion-item">
                       <span className="ubicacion-marker">📍</span>
                       <div className="ubicacion-info">
@@ -929,7 +969,7 @@ const ComercialDashboard = ({ user, onLogout }) => {
                       </div>
                     </div>
                   </div>
-                  
+
                   <div className="mapa-stats">
                     <div className="stat-item">
                       <span className="stat-value">{clientes.length}</span>
@@ -954,7 +994,7 @@ const ComercialDashboard = ({ user, onLogout }) => {
         {activeTab === 'estadisticas' && (
           <div className="comercial-estadisticas-section">
             <h3>📊 Estadísticas Comerciales</h3>
-            
+
             <div className="estadisticas-grid">
               {/* Resumen General */}
               <div className="estadistica-card">
@@ -1087,7 +1127,7 @@ const ComercialDashboard = ({ user, onLogout }) => {
             </div>
           </div>
         )}
-        
+
         {/* Footer con Copyright */}
         <footer className="dashboard-footer">
           <div className="footer-content">
@@ -1102,77 +1142,77 @@ const ComercialDashboard = ({ user, onLogout }) => {
           <div className="modal-content perfil-modal">
             <div className="modal-header">
               <h4>⚙️ Configuración de Perfil Comercial</h4>
-              <button 
+              <button
                 className="modal-close"
                 onClick={() => setShowPerfilModal(false)}
               >
                 ❌
               </button>
             </div>
-            
+
             <div className="modal-body">
-            <form onSubmit={actualizarPerfil} className="perfil-form">
-              <div className="form-section">
-                <h5>👤 Información Personal</h5>
-                
-                <div className="form-group">
-                  <label>Nombre Completo:</label>
-                  <input
-                    type="text"
-                    value={perfilData.nombre}
-                    onChange={(e) => setPerfilData({...perfilData, nombre: e.target.value})}
-                    placeholder="Ej: María González"
-                    required
-                  />
+              <form onSubmit={actualizarPerfil} className="perfil-form">
+                <div className="form-section">
+                  <h5>👤 Información Personal</h5>
+
+                  <div className="form-group">
+                    <label>Nombre Completo:</label>
+                    <input
+                      type="text"
+                      value={perfilData.nombre}
+                      onChange={(e) => setPerfilData({ ...perfilData, nombre: e.target.value })}
+                      placeholder="Ej: María González"
+                      required
+                    />
+                  </div>
+
+                  <div className="form-group">
+                    <label>Email Comercial:</label>
+                    <input
+                      type="email"
+                      value={perfilData.email}
+                      onChange={(e) => setPerfilData({ ...perfilData, email: e.target.value })}
+                      placeholder="Ej: maria.gonzalez@gpdan.com"
+                      required
+                    />
+                    <small style={{ color: '#666', fontSize: '0.8rem' }}>
+                      Este email se usará para enviar credenciales a clientes y comunicaciones comerciales
+                    </small>
+                  </div>
+
+                  <div className="form-group">
+                    <label>Teléfono:</label>
+                    <input
+                      type="tel"
+                      value={perfilData.telefono}
+                      onChange={(e) => setPerfilData({ ...perfilData, telefono: e.target.value })}
+                      placeholder="Ej: 011-1234-5678"
+                    />
+                  </div>
                 </div>
-                
-                <div className="form-group">
-                  <label>Email Comercial:</label>
-                  <input
-                    type="email"
-                    value={perfilData.email}
-                    onChange={(e) => setPerfilData({...perfilData, email: e.target.value})}
-                    placeholder="Ej: maria.gonzalez@gpdan.com"
-                    required
-                  />
-                  <small style={{ color: '#666', fontSize: '0.8rem' }}>
-                    Este email se usará para enviar credenciales a clientes y comunicaciones comerciales
-                  </small>
+
+                <div className="form-section">
+                  <h5>📧 Configuración Comercial</h5>
+                  <div className="info-box">
+                    <p><strong>Email configurado:</strong> {perfilData.email || 'No configurado'}</p>
+                    <p><strong>Uso:</strong> Envío de credenciales a clientes, reportes comerciales</p>
+                    <p><strong>Funciones:</strong> Creación de clientes, gestión comercial, estadísticas</p>
+                  </div>
                 </div>
-                
-                <div className="form-group">
-                  <label>Teléfono:</label>
-                  <input
-                    type="tel"
-                    value={perfilData.telefono}
-                    onChange={(e) => setPerfilData({...perfilData, telefono: e.target.value})}
-                    placeholder="Ej: 011-1234-5678"
-                  />
+
+                <div className="modal-actions">
+                  <button type="submit" className="btn btn-success" disabled={loading}>
+                    {loading ? 'Guardando...' : '✅ Guardar Cambios'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => setShowPerfilModal(false)}
+                  >
+                    ❌ Cancelar
+                  </button>
                 </div>
-              </div>
-              
-              <div className="form-section">
-                <h5>📧 Configuración Comercial</h5>
-                <div className="info-box">
-                  <p><strong>Email configurado:</strong> {perfilData.email || 'No configurado'}</p>
-                  <p><strong>Uso:</strong> Envío de credenciales a clientes, reportes comerciales</p>
-                  <p><strong>Funciones:</strong> Creación de clientes, gestión comercial, estadísticas</p>
-                </div>
-              </div>
-              
-              <div className="modal-actions">
-                <button type="submit" className="btn btn-success" disabled={loading}>
-                  {loading ? 'Guardando...' : '✅ Guardar Cambios'}
-                </button>
-                <button 
-                  type="button" 
-                  className="btn btn-secondary"
-                  onClick={() => setShowPerfilModal(false)}
-                >
-                  ❌ Cancelar
-                </button>
-              </div>
-            </form>
+              </form>
             </div>
           </div>
         </div>
@@ -1184,19 +1224,19 @@ const ComercialDashboard = ({ user, onLogout }) => {
           <div className="modal-content cliente-edit-modal">
             <div className="modal-header">
               <h4>✏️ Editar Cliente: {clienteEditando.nombreFantasia || clienteEditando.razonSocial}</h4>
-              <button 
+              <button
                 className="modal-close"
                 onClick={() => { setShowEditModal(false); setClienteEditando(null); }}
               >
                 ×
               </button>
             </div>
-            
+
             <div className="modal-body" style={{ maxHeight: '60vh', overflowY: 'auto', padding: '1rem' }}>
               {/* Configuración de Pedidos */}
               <div className="form-section">
                 <h5>📅 Configuración de Pedidos</h5>
-                
+
                 <div className="form-group">
                   <label>Habilitar auto-repetición de pedidos:</label>
                   <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
@@ -1318,22 +1358,22 @@ const ComercialDashboard = ({ user, onLogout }) => {
                   <small style={{ display: 'block', marginBottom: '1rem', color: '#666' }}>
                     Configura hasta qué hora el cliente puede realizar pedidos para cada día de llegada
                   </small>
-                  
+
                   <div style={{ display: 'grid', gap: '1rem' }}>
                     {['lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado', 'domingo'].map(dia => {
                       const limites = clienteEditando.configPedido?.limites || {};
                       const limiteActual = limites[dia] || { hasta: '23:00', cortes: [] };
-                      
+
                       return (
-                        <div key={dia} style={{ 
-                          border: '1px solid #ddd', 
-                          borderRadius: '8px', 
+                        <div key={dia} style={{
+                          border: '1px solid #ddd',
+                          borderRadius: '8px',
                           padding: '1rem',
                           backgroundColor: '#f9f9f9'
                         }}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', marginBottom: '0.5rem' }}>
-                            <label style={{ 
-                              minWidth: '100px', 
+                            <label style={{
+                              minWidth: '100px',
                               textTransform: 'capitalize',
                               fontWeight: 'bold',
                               fontSize: '1rem'
@@ -1361,7 +1401,7 @@ const ComercialDashboard = ({ user, onLogout }) => {
                                     }
                                   });
                                 }}
-                                style={{ 
+                                style={{
                                   padding: '0.5rem',
                                   border: '1px solid #ccc',
                                   borderRadius: '4px',
@@ -1371,16 +1411,16 @@ const ComercialDashboard = ({ user, onLogout }) => {
                               <span style={{ fontSize: '0.9rem' }}>hs</span>
                             </div>
                           </div>
-                          
+
                           {/* Cortes específicos por día de llegada */}
                           <div style={{ marginTop: '0.5rem', paddingLeft: '110px' }}>
                             <small style={{ color: '#666', display: 'block', marginBottom: '0.5rem' }}>
                               Horarios específicos según día de llegada:
                             </small>
                             {(limiteActual.cortes || []).map((corte, idx) => (
-                              <div key={idx} style={{ 
-                                display: 'flex', 
-                                alignItems: 'center', 
+                              <div key={idx} style={{
+                                display: 'flex',
+                                alignItems: 'center',
                                 gap: '0.5rem',
                                 marginBottom: '0.3rem',
                                 fontSize: '0.9rem'
@@ -1455,7 +1495,7 @@ const ComercialDashboard = ({ user, onLogout }) => {
                                       }
                                     });
                                   }}
-                                  style={{ 
+                                  style={{
                                     padding: '0.2rem 0.5rem',
                                     backgroundColor: '#dc3545',
                                     color: 'white',
@@ -1491,7 +1531,7 @@ const ComercialDashboard = ({ user, onLogout }) => {
                                   }
                                 });
                               }}
-                              style={{ 
+                              style={{
                                 padding: '0.3rem 0.6rem',
                                 backgroundColor: '#28a745',
                                 color: 'white',
@@ -1509,11 +1549,11 @@ const ComercialDashboard = ({ user, onLogout }) => {
                       );
                     })}
                   </div>
-                  
-                  <div style={{ 
-                    marginTop: '1rem', 
-                    padding: '1rem', 
-                    backgroundColor: '#e7f3ff', 
+
+                  <div style={{
+                    marginTop: '1rem',
+                    padding: '1rem',
+                    backgroundColor: '#e7f3ff',
                     borderRadius: '4px',
                     border: '1px solid #b3d9ff'
                   }}>
@@ -1533,13 +1573,13 @@ const ComercialDashboard = ({ user, onLogout }) => {
               {/* Información Básica */}
               <div className="form-section">
                 <h5>🏢 Información Básica</h5>
-                
+
                 <div className="form-group">
                   <label>Razón Social:</label>
                   <input
                     type="text"
                     value={clienteEditando.razonSocial || ''}
-                    onChange={(e) => setClienteEditando({...clienteEditando, razonSocial: e.target.value})}
+                    onChange={(e) => setClienteEditando({ ...clienteEditando, razonSocial: e.target.value })}
                   />
                 </div>
 
@@ -1548,7 +1588,7 @@ const ComercialDashboard = ({ user, onLogout }) => {
                   <input
                     type="email"
                     value={clienteEditando.email || ''}
-                    onChange={(e) => setClienteEditando({...clienteEditando, email: e.target.value})}
+                    onChange={(e) => setClienteEditando({ ...clienteEditando, email: e.target.value })}
                   />
                 </div>
 
@@ -1557,7 +1597,7 @@ const ComercialDashboard = ({ user, onLogout }) => {
                   <input
                     type="tel"
                     value={clienteEditando.telefono || ''}
-                    onChange={(e) => setClienteEditando({...clienteEditando, telefono: e.target.value})}
+                    onChange={(e) => setClienteEditando({ ...clienteEditando, telefono: e.target.value })}
                   />
                 </div>
               </div>
