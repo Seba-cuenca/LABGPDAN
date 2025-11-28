@@ -103,8 +103,9 @@ const ClienteDashboard = ({ user, onLogout }) => {
   // Versión síncrona para casos donde no se puede usar async
   const getUserConfigSync = () => {
     const userData = JSON.parse(localStorage.getItem('user')) || {};
+    // Default seguro: Lunes a Viernes si no hay configuración
     return userData.configPedido || {
-      diasLlegadaActivos: ['lunes', 'martes', 'sabado'],
+      diasLlegadaActivos: ['lunes', 'martes', 'miercoles', 'jueves', 'viernes'],
       anticipacionHoras: 24
     };
   };
@@ -161,7 +162,14 @@ const ClienteDashboard = ({ user, onLogout }) => {
 
     // Verificar día permitido
     const diaKey = getDayKey(fechaObj);
-    const diasPermitidos = config.diasLlegadaActivos || ['lunes', 'martes', 'sabado'];
+    // Default seguro: Lunes a Viernes si no hay configuración explícita
+    const diasPermitidos = config.diasLlegadaActivos || ['lunes', 'martes', 'miercoles', 'jueves', 'viernes'];
+
+    console.log(`Validando fecha: ${fecha} (${diaKey})`, {
+      diasPermitidos,
+      horasAnticipacion,
+      fechaMinima: fechaMinima.toISOString()
+    });
 
     if (!diasPermitidos.includes(diaKey)) {
       return { ok: false, razon: `Día ${diaKey} no permitido` };
