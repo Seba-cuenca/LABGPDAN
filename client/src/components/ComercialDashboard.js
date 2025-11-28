@@ -277,7 +277,7 @@ const ComercialDashboard = ({ user, onLogout }) => {
           jueves: 24,
           viernes: 24,
           sabado: 24,
-          domingo: 48
+          domingo: 24
         },
         diasLlegadaActivos: ['martes', 'miercoles', 'jueves', 'viernes', 'sabado', 'domingo'],
         limites: {
