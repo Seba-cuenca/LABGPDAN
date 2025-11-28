@@ -4463,18 +4463,18 @@ Email: ${remitente}`;
         {/* Modal de Notificación de Estado */}
         {notificacionModal.show && (
           <div className="modal-overlay">
-            <div className="modal-content">
-              <div className="modal-header">
+            <div className="modal-content" style={{ display: 'flex', flexDirection: 'column', maxHeight: '90vh', padding: 0, overflow: 'hidden' }}>
+              <div className="modal-header" style={{ padding: '1.5rem', borderBottom: '1px solid #eee', flexShrink: 0 }}>
                 <h4>Notificar Cambio de Estado</h4>
                 <button
                   className="modal-close"
                   onClick={() => setNotificacionModal({ show: false, pedido: null })}
                 >
-                  Ãƒ-
+                  ×
                 </button>
               </div>
 
-              <div className="notificacion-content">
+              <div className="notificacion-content" style={{ overflowY: 'auto', padding: '1.5rem', flexGrow: 1 }}>
                 <div className="estado-change-info">
                   <div className="pedido-info">
                     <h5>Pedido: {notificacionModal.pedido?.numeroPedido}</h5>
@@ -4483,7 +4483,7 @@ Email: ${remitente}`;
 
                   <div className="estado-transition">
                     <span className="estado-actual">Estado Actual</span>
-                    <span className="arrow">Ã¢â€ '</span>
+                    <span className="arrow">→</span>
                     <span className={`estado-nuevo estado-${notificacionModal.pedido?.estado}`}>
                       {notificacionModal.pedido?.estado?.replace('_', ' ').toUpperCase()}
                     </span>
@@ -4522,7 +4522,7 @@ Email: ${remitente}`;
                     onClick={confirmarCambioEstado}
                     disabled={loading || !mensajeNotificacion.trim()}
                   >
-                    {loading ? 'Enviando...' : '📦"§ Confirmar y Notificar'}
+                    {loading ? 'Enviando...' : '📦 Confirmar y Notificar'}
                   </button>
                   <button
                     className="btn btn-secondary"
