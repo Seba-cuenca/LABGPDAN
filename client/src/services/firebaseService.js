@@ -541,9 +541,9 @@ export const pedidoService = {
         tipoDosis: pedidoData.tipoDosis || (pedidoData.items && pedidoData.items[0] ? pedidoData.items[0].tipoDosis : '')
       };
 
-      // Agregar fechaLlegadaDeseada solo si existe
+      // Agregar fechaLlegadaDeseada solo si existe - guardar como string para evitar problemas de zona horaria
       if (pedidoData.fechaLlegadaDeseada) {
-        baseData.fechaLlegadaDeseada = new Date(pedidoData.fechaLlegadaDeseada);
+        baseData.fechaLlegadaDeseada = pedidoData.fechaLlegadaDeseada;
       }
 
       const cleanedData = cleanData(baseData);

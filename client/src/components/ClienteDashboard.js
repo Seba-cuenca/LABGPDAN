@@ -292,7 +292,9 @@ const ClienteDashboard = ({ user, onLogout }) => {
         },
         fechaPedido: new Date(),
         estado: 'registrado',
-        numeroPedido: `PED-${Date.now()}`
+        numeroPedido: `PED-${Date.now()}`,
+        // Asegurar que fechaLlegadaDeseada se guarde como string YYYY-MM-DD
+        fechaLlegadaDeseada: newPedido.fechaLlegadaDeseada
       };
 
       console.log('✅ Creando pedido con datos completos:', pedidoData);
@@ -1036,7 +1038,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
                   {(() => {
                     const vf = validarFechaLlegada(newPedido.fechaLlegadaDeseada);
                     const motivo = !vf.ok ? vf.razon : (newPedido.items.length === 0 ? 'Agregue al menos un item' : '');
-                    const disabled = loading;
+                    const disabled = loading || !vf.ok || newPedido.items.length === 0;
                     return (
                       <>
                         <button
