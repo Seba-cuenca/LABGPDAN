@@ -723,9 +723,9 @@ const ClienteDashboard = ({ user, onLogout }) => {
       }
       // Si es un string de fecha YYYY-MM-DD sin hora
       else if (typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date)) {
-        // Parsear manualmente para evitar problemas de timezone
-        const [year, month, day] = date.split('-').map(Number);
-        dateObj = new Date(year, month - 1, day);
+        // Extraer directamente del string para evitar problemas de timezone
+        const [year, month, day] = date.split('-');
+        return `${parseInt(day)}/${parseInt(month)}/${year}`;
       }
       else {
         dateObj = new Date(date);
