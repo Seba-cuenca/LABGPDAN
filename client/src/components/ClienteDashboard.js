@@ -151,10 +151,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
       horasAnticipacion = config.anticipacionHoras;
     }
 
-    // Regla especial: domingo requiere 48hs de anticipación mínimo
-    if (diaLlegadaKey === 'domingo' && horasAnticipacion < 48) {
-      horasAnticipacion = 48;
-    }
+    // Sin reglas especiales - usar la configuración del comercial
 
     const fechaMinima = new Date(hoy.getTime() + (horasAnticipacion * 60 * 60 * 1000));
 

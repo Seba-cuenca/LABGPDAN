@@ -1261,7 +1261,7 @@ const ComercialDashboard = ({ user, onLogout }) => {
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem', marginTop: '0.5rem' }}>
                     {['lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado', 'domingo'].map(dia => {
                       const anticipacionPorDia = clienteEditando.configPedido?.anticipacionPorDia || {};
-                      const horasDefault = dia === 'domingo' ? 48 : 24;
+                      const horasDefault = 24;
                       return (
                         <div key={dia} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                           <label style={{ minWidth: '80px', textTransform: 'capitalize' }}>{dia}:</label>
@@ -1290,7 +1290,7 @@ const ComercialDashboard = ({ user, onLogout }) => {
                       );
                     })}
                   </div>
-                  <small style={{ display: 'block', marginTop: '0.5rem' }}>Horas mínimas de anticipación para crear pedidos según el día de entrega. Domingo: mínimo 48hs</small>
+                  <small style={{ display: 'block', marginTop: '0.5rem' }}>Horas mínimas de anticipación para crear pedidos según el día de entrega</small>
                 </div>
 
                 <div className="form-group">
