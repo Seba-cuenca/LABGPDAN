@@ -872,19 +872,22 @@ Email: ${remitente}`;
           // Si es string, asegurarse de que sea formato YYYY-MM-DD
           fechaLlegada = new Date(pedido.fechaLlegadaDeseada + 'T00:00:00');
         } else {
-          fechaLlegada = new Date(pedido.fechaLlegadaDeseada);
+          fecha = new Date(pedido.fechaLlegadaDeseada);
         }
+
+        if (!fecha || isNaN(fecha.getTime())) {
+          console.log(`⚠️ Pedido ${pedido.numeroPedido} sin fecha válida`);
+          return false;
+        }
+
+        // Usar fecha LOCAL para objetos Date/Timestamp
+        const year = fecha.getFullYear();
+        const month = String(fecha.getMonth() + 1).padStart(2, '0');
+        const day = String(fecha.getDate()).padStart(2, '0');
+        fechaLlegadaStr = `${year}-${month}-${day}`;
       }
 
-      // Si no tiene fecha de llegada válida, NO incluirlo en la guía
-      if (!fechaLlegada || isNaN(fechaLlegada.getTime())) {
-        console.log(`⚠️ Pedido ${pedido.numeroPedido} sin fechaLlegadaDeseada válida, EXCLUIDO de la guía`);
-        return false;
-      }
-
-      // Convertir a string YYYY-MM-DD para comparación exacta
-      const fechaLlegadaStr = fechaLlegada.toISOString().split('T')[0];
-      console.log(`📅 Pedido ${pedido.numeroPedido}: fechaLlegada=${fechaLlegadaStr}, filtro=${filtro.fechaEspecifica}, estado=${pedido.estado}`);
+      console.log(`📅 Pedido ${pedido.numeroPedido}: fechaLlegada=${fechaLlegadaStr} (Local), filtro=${filtro.fechaEspecifica}, estado=${pedido.estado}`);
 
       let cumpleFiltro = false;
       switch (filtro.tipo) {

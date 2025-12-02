@@ -1537,29 +1537,30 @@ const ClienteDashboard = ({ user, onLogout }) => {
                   onClick={() => setShowNotificationSetup(false)}
                 >
                   Ãƒ-
+                  ×
                 </button>
               </div>
 
               <div className="notification-setup-content">
                 <div className="setup-intro">
-                  <div className="setup-icon">Ã°Å¸"±</div>
-                  <h3>¡Nunca mÃƒ¡s olvides hacer tus pedidos!</h3>
-                  <p>Habilita las notificaciones para recibir recordatorios automÃƒ¡ticos en tu celular los dÃƒ­as de pedido.</p>
+                  <div className="setup-icon">🔔</div>
+                  <h3>¡Nunca más olvides hacer tus pedidos!</h3>
+                  <p>Habilita las notificaciones para recibir recordatorios automáticos en tu celular los días de pedido.</p>
                 </div>
 
                 <div className="setup-benefits">
-                  <h4>Ã¢Å“¨ Beneficios:</h4>
+                  <h4>✨ Beneficios:</h4>
                   <ul>
-                    <li>Ã°Å¸"... Recordatorios automÃƒ¡ticos los dÃƒ­as Lunes, Martes y SÃƒ¡bado</li>
-                    <li>Ã¢° Notificaciones en diferentes horarios del dÃƒ­a</li>
-                    <li>Ã°Å¸"± Funciona incluso cuando no tienes la pÃƒ¡gina abierta</li>
-                    <li>Ã°Å¸"" Sonido y vibraciÃƒ³n para que no las pierdas</li>
-                    <li>Ã°Å¸â€º' Acceso directo al formulario de pedidos</li>
+                    <li>📅 Recordatorios automáticos los días Lunes, Martes y Sábado</li>
+                    <li>⏰ Notificaciones en diferentes horarios del día</li>
+                    <li>📱 Funciona incluso cuando no tienes la página abierta</li>
+                    <li>🔊 Sonido y vibración para que no las pierdas</li>
+                    <li>🔗 Acceso directo al formulario de pedidos</li>
                   </ul>
                 </div>
 
                 <div className="setup-instructions">
-                  <h4>Ã°Å¸"â€¹ Instrucciones:</h4>
+                  <h4>📝 Instrucciones:</h4>
                   <ol>
                     <li>Haz clic en "Habilitar Notificaciones"</li>
                     <li>Tu navegador te pedirÃƒ¡ permiso - selecciona "Permitir"</li>
