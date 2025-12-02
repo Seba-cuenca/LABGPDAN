@@ -621,42 +621,53 @@ const ClienteDashboard = ({ user, onLogout }) => {
     }
   }, [user]);
 
-  const abrirModalConfirmacion = (pedido) => {
-    setPedidoAConfirmar(pedido);
-    setObservacionesRecepcion('');
-    setTieneQuejas(false);
-    setShowConfirmacionModal(true);
+  const abrirModalQueja = (pedido) => {
+    setPedidoAConfirmar(pedido); // Reutilizamos este estado para el pedido seleccionado
+    setObservacionesRecepcion(''); // Reutilizamos para el texto de la queja
+    setShowConfirmacionModal(true); // Reutilizamos el modal
   };
 
-  const confirmarRecepcion = async () => {
+  const enviarQueja = async () => {
     if (!pedidoAConfirmar) return;
+
+    if (!observacionesRecepcion.trim()) {
+      setMessage('Por favor describa el motivo de su queja');
+      return;
+    }
 
     setLoading(true);
     try {
-      // Actualizar el pedido con la confirmaciÃƒ³n de recepciÃƒ³n
+      // Actualizar el pedido registrando la queja
       const updates = {
-        estado: 'recibido',
-        fechaRecepcion: new Date(),
-        observacionesRecepcion: observacionesRecepcion.trim(),
-        tieneQuejas: tieneQuejas,
-        pedidoCerrado: true
+        tieneQuejas: true,
+        quejaDetalle: observacionesRecepcion.trim(),
+        fechaQueja: new Date(),
+        estadoQueja: 'pendiente_revision'
       };
 
       await pedidoService.updatePedido(pedidoAConfirmar.id, updates);
 
-      setMessage('RecepciÃƒ³n confirmada exitosamente. ¡Gracias por su feedback!');
+      // Notificar al laboratorio
+      await notificationService.enviarNotificacion(
+        'laboratorio',
+        'Nueva Queja de Cliente',
+        `El cliente ${user.username} ha reportado una queja sobre el pedido ${pedidoAConfirmar.numeroPedido}.`,
+        'nueva_queja'
+      );
+
+      setMessage('Su queja ha sido enviada y será revisada por el laboratorio.');
       setShowConfirmacionModal(false);
       setPedidoAConfirmar(null);
       setObservacionesRecepcion('');
-      setTieneQuejas(false);
 
     } catch (error) {
-      console.error('Error al confirmar recepciÃƒ³n:', error);
-      setMessage('Error al confirmar recepciÃƒ³n: ' + error.message);
+      console.error('Error al enviar queja:', error);
+      setMessage('Error al enviar queja: ' + error.message);
     } finally {
       setLoading(false);
     }
   };
+
 
   const eliminarPedido = async (pedido) => {
     // Solo permitir eliminar pedidos registrados (no ingresados al laboratorio)
@@ -1200,13 +1211,13 @@ const ClienteDashboard = ({ user, onLogout }) => {
                           🔍 Ver seguimiento
                         </button>
 
-                        {(pedido.estado === 'entregado' || pedido.estado === 'en_viaje') && !pedido.pedidoCerrado && (
+                        {(pedido.estado === 'entregado' || pedido.autoEntregado) && pedido.pedidoCerrado && !pedido.tieneQuejas && (
                           <button
-                            className={`btn btn-success btn-sm ${pedido.requiereConfirmacion ? 'btn-pulsante' : ''}`}
-                            onClick={() => abrirModalConfirmacion(pedido)}
+                            className="btn btn-warning btn-sm"
+                            onClick={() => abrirModalQueja(pedido)}
+                            style={{ backgroundColor: '#ff9800', borderColor: '#f57c00', color: 'white' }}
                           >
-                            ✅ Confirmar Recepción
-                            {pedido.requiereConfirmacion && <span className="badge-urgente">!</span>}
+                            ⚠️ Reportar Queja
                           </button>
                         )}
 
@@ -1348,88 +1359,59 @@ const ClienteDashboard = ({ user, onLogout }) => {
           </div>
         )}
 
-        {/* Modal de ConfirmaciÃƒ³n de RecepciÃƒ³n */}
+        {/* Modal de Reporte de Quejas */}
         {showConfirmacionModal && pedidoAConfirmar && (
           <div className="modal-overlay">
             <div className="modal-content confirmacion-modal">
-              <div className="modal-header">
-                <h4>Confirmar Recepción del Pedido</h4>
+              <div className="modal-header" style={{ backgroundColor: '#ff9800', color: 'white' }}>
+                <h4>⚠️ Reportar Problema con Pedido</h4>
                 <button
                   className="modal-close"
                   onClick={() => {
                     setShowConfirmacionModal(false);
                     setPedidoAConfirmar(null);
                     setObservacionesRecepcion('');
-                    setTieneQuejas(false);
                   }}
+                  style={{ color: 'white' }}
                 >
-                  Ãƒ-
+                  ×
                 </button>
               </div>
 
               <div className="confirmacion-content">
                 <div className="pedido-info">
                   <h5>Pedido: {pedidoAConfirmar.numeroPedido}</h5>
-                  <p><strong>Cliente:</strong> {pedidoAConfirmar.clienteInfo?.empresa || 'Cliente'}</p>
+                  <p><strong>Fecha Entrega:</strong> {formatDate(pedidoAConfirmar.fechaEntrega) || formatDate(new Date())}</p>
 
-                  {/* Mostrar items del pedido */}
-                  <div className="items-recibidos">
-                    <strong>Items recibidos:</strong>
-                    {pedidoAConfirmar.items && pedidoAConfirmar.items.length > 0 ? (
-                      <ul>
-                        {pedidoAConfirmar.items.map((item, index) => (
-                          <li key={index}>
-                            {item.raza} - {item.cantidad} dosis ({item.tipoDosis})
-                          </li>
-                        ))}
-                      </ul>
-                    ) : (
-                      <ul>
-                        <li>{pedidoAConfirmar.raza} - {pedidoAConfirmar.cantidad} dosis ({pedidoAConfirmar.tipoDosis})</li>
-                      </ul>
-                    )}
+                  <div className="alert alert-warning" style={{ marginTop: '1rem', padding: '0.75rem', backgroundColor: '#fff3cd', border: '1px solid #ffeeba', borderRadius: '4px' }}>
+                    <p style={{ margin: 0, fontSize: '0.9rem', color: '#856404' }}>
+                      Por favor describa detalladamente el problema encontrado. El laboratorio revisará su caso a la brevedad.
+                    </p>
                   </div>
                 </div>
 
                 <div className="feedback-section">
                   <div className="form-group">
-                    <label>
-                      <input
-                        type="checkbox"
-                        checked={tieneQuejas}
-                        onChange={(e) => setTieneQuejas(e.target.checked)}
-                      />
-                      <span style={{ marginLeft: '8px' }}>Tengo observaciones o quejas sobre este pedido</span>
-                    </label>
-                  </div>
-
-                  <div className="form-group">
-                    <label>Observaciones sobre la recepciÃƒ³n:</label>
+                    <label>Detalle del reclamo o queja:</label>
                     <textarea
                       value={observacionesRecepcion}
                       onChange={(e) => setObservacionesRecepcion(e.target.value)}
-                      rows="4"
-                      placeholder={tieneQuejas ?
-                        "Por favor, describa detalladamente cualquier problema encontrado con el pedido..." :
-                        "Opcional: Comentarios adicionales sobre el pedido recibido..."
-                      }
-                      className={tieneQuejas ? 'required-field' : ''}
+                      rows="6"
+                      placeholder="Describa aquí el problema (ej: dosis insuficientes, temperatura incorrecta, empaque dañado, etc)..."
+                      className="required-field"
+                      style={{ width: '100%', padding: '0.5rem', border: '1px solid #ced4da', borderRadius: '4px' }}
                     />
-                    {tieneQuejas && (
-                      <small className="help-text">
-                        Sus observaciones nos ayudan a mejorar nuestro servicio. Por favor sea especÃƒ­fico.
-                      </small>
-                    )}
                   </div>
                 </div>
 
                 <div className="modal-actions">
                   <button
-                    className="btn btn-success"
-                    onClick={confirmarRecepcion}
-                    disabled={loading || (tieneQuejas && !observacionesRecepcion.trim())}
+                    className="btn btn-warning"
+                    onClick={enviarQueja}
+                    disabled={loading || !observacionesRecepcion.trim()}
+                    style={{ backgroundColor: '#ff9800', borderColor: '#f57c00', color: 'white' }}
                   >
-                    {loading ? 'Confirmando...' : '✅ Confirmar Recepción'}
+                    {loading ? 'Enviando...' : 'Enviar Reclamo'}
                   </button>
                   <button
                     className="btn btn-secondary"
@@ -1437,18 +1419,10 @@ const ClienteDashboard = ({ user, onLogout }) => {
                       setShowConfirmacionModal(false);
                       setPedidoAConfirmar(null);
                       setObservacionesRecepcion('');
-                      setTieneQuejas(false);
                     }}
                   >
                     Cancelar
                   </button>
-                </div>
-
-                <div className="info-footer">
-                  <small>
-                    <strong>Importante:</strong> Una vez confirmada la recepciÃƒ³n, el pedido se cerrarÃƒ¡ definitivamente.
-                    Si no confirma la recepciÃƒ³n en 7 dÃƒ­as, el pedido se cerrarÃƒ¡ automÃƒ¡ticamente.
-                  </small>
                 </div>
               </div>
             </div>

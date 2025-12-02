@@ -1014,7 +1014,7 @@ Email: ${remitente}`;
 
       // Confirmar acción
       const confirmar = window.confirm(
-        `¿Está seguro de que desea procesar y enviar ${pedidosRegistrados.length} pedidos del día?`
+        `¿Está seguro de que desea procesar y enviar ${pedidosRegistrados.length} pedidos del día?\n\nLos pedidos se marcarán como ENTREGADOS y CERRADOS automáticamente.`
       );
 
       if (!confirmar) return;
@@ -1025,20 +1025,23 @@ Email: ${remitente}`;
 
       for (const pedido of pedidosRegistrados) {
         try {
-          // Marcar como procesado
+          // Marcar como entregado y cerrado directamente
           await pedidoService.updatePedido(pedido.id, {
-            estado: 'en_viaje',
+            estado: 'entregado',
             fechaProcesamiento: new Date(),
+            fechaEntrega: new Date(),
             procesadoPor: user.username,
-            procesadoEn: new Date()
+            procesadoEn: new Date(),
+            pedidoCerrado: true, // Cerrar pedido automáticamente
+            autoEntregado: true  // Flag para indicar entrega automática
           });
 
           // Notificar al cliente
           await notificationService.enviarNotificacion(
             pedido.clienteId,
-            'Pedido Procesado',
-            `Su pedido ${pedido.numeroPedido} ha sido procesado y está en camino.`,
-            'pedido_procesado'
+            'Pedido Entregado',
+            `Su pedido ${pedido.numeroPedido} ha sido procesado y entregado.`,
+            'pedido_entregado'
           );
 
           procesados++;
@@ -1052,7 +1055,7 @@ Email: ${remitente}`;
       await fetchPedidos();
 
       setMessage(
-        `Procesamiento completado: ${procesados} pedidos procesados${errores > 0 ? `, ${errores} errores` : ''}`
+        `Procesamiento completado: ${procesados} pedidos marcados como entregados${errores > 0 ? `, ${errores} errores` : ''}`
       );
 
     } catch (error) {
