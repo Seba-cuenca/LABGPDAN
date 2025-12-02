@@ -148,205 +148,161 @@ export const generateGuiaPedidosDia = async (pedidos, fecha = new Date()) => {
   pdf.setFontSize(9);
   pdf.setFont('helvetica', 'normal');
   pdf.setTextColor(0, 0, 0);
-  pdf.text(`Total de pedidos a procesar: ${pedidosParaReporte.length}`, margin + 8, yPosition);
-  yPosition += 5;
+  // Calcular totales detallados
+  let totalTradicional = 0;
+  let totalPoscervical = 0;
+  const resumenRazasDetallado = {};
 
-  // Calcular totales
-  const totalPedidos = pedidosParaReporte.length;
-  const totalDosis = pedidosParaReporte.reduce((sum, p) => sum + (parseInt(p.cantidad) || 0), 0);
-
-  // Agrupar por raza
-  const dosisPorRaza = pedidosParaReporte.reduce((acc, p) => {
-    const raza = p.raza || 'Desconocida';
-    acc[raza] = (acc[raza] || 0) + (parseInt(p.cantidad) || 0);
-    return acc;
-  }, {});
-
-  pdf.text(`Total de dosis a producir: ${totalDosis}`, margin + 8, yPosition);
-  yPosition += 5;
-
-  // Resumen por raza
-  const resumenRazas = {};
   pedidosParaReporte.forEach(pedido => {
-    if (pedido.items && pedido.items.length > 0) {
-      pedido.items.forEach(item => {
-        if (!resumenRazas[item.raza]) resumenRazas[item.raza] = 0;
-        resumenRazas[item.raza] += item.cantidad || 0;
-      });
-    } else {
-      if (!resumenRazas[pedido.raza]) resumenRazas[pedido.raza] = 0;
-      resumenRazas[pedido.raza] += pedido.cantidad || 0;
-    }
+    // Manejar items si existen (aunque en la vista actual parece ser plano, prevemos items)
+    const items = (pedido.items && pedido.items.length > 0) ? pedido.items : [pedido];
+
+    items.forEach(item => {
+      const cantidad = parseInt(item.cantidad) || 0;
+      const tipoDosis = (item.tipoDosis || pedido.tipoDosis || '').toLowerCase().includes('pos') ? 'poscervical' : 'tradicional';
+      const raza = item.raza || pedido.raza || 'Desconocida';
+
+      if (tipoDosis === 'poscervical') totalPoscervical += cantidad;
+      else totalTradicional += cantidad;
+
+      if (!resumenRazasDetallado[raza]) resumenRazasDetallado[raza] = { tradicional: 0, poscervical: 0 };
+
+      if (tipoDosis === 'poscervical') resumenRazasDetallado[raza].poscervical += cantidad;
+      else resumenRazasDetallado[raza].tradicional += cantidad;
+    });
   });
 
-  const razasTexto = Object.entries(resumenRazas)
-    .map(([raza, cant]) => `${raza}: ${cant}`)
+  const totalDosis = totalTradicional + totalPoscervical;
+
+  pdf.text(`Total de pedidos: ${pedidosParaReporte.length}`, margin + 8, yPosition);
+  yPosition += 5;
+  pdf.text(`Total Dosis: ${totalDosis} (Tradicional: ${totalTradicional} | Poscervical: ${totalPoscervical})`, margin + 8, yPosition);
+  yPosition += 5;
+
+  // Generar texto de resumen por raza
+  const razasTexto = Object.entries(resumenRazasDetallado)
+    .map(([raza, datos]) => {
+      const totalRaza = datos.tradicional + datos.poscervical;
+      return `${raza}: ${totalRaza} (${datos.tradicional} T / ${datos.poscervical} P)`;
+    })
     .join(' | ');
-  pdf.text(`Dosis por raza: ${razasTexto}`, margin + 8, yPosition);
 
-  yPosition += 15;
+  const splitRazas = pdf.splitTextToSize(`Dosis por raza: ${razasTexto}`, pageWidth - (margin * 2) - 10);
+  pdf.text(splitRazas, margin + 8, yPosition);
+  yPosition += (splitRazas.length * 5) + 10;
 
-  // Lista detallada de pedidos - MEJORADA con tipo de dosis
+  // Lista detallada de pedidos - AGRUPADA POR PROVINCIA
   pdf.setFontSize(11);
   pdf.setFont('helvetica', 'bold');
   pdf.setTextColor(139, 21, 56);
-  pdf.text('LISTA DETALLADA DE PEDIDOS:', margin, yPosition);
+  pdf.text('LISTA DETALLADA DE PEDIDOS (POR PROVINCIA):', margin, yPosition);
   yPosition += 8;
 
-  // Headers de tabla mejorados con fondo
-  pdf.setFillColor(139, 21, 56);
-  pdf.rect(margin, yPosition, pageWidth - 2 * margin, 6, 'F');
+  // Función para formatear la fecha para la tabla
+  const convertirFechaParaTabla = (fecha) => {
+    const d = convertirFechaADate(fecha);
+    return d ? `${d.getDate().toString().padStart(2, '0')}/${(d.getMonth() + 1).toString().padStart(2, '0')}` : 'N/A';
+  };
 
-  pdf.setFontSize(7);
-  pdf.setFont('helvetica', 'bold');
-  pdf.setTextColor(255, 255, 255);
-  pdf.text('N° Pedido', margin + 2, yPosition + 4);
-  pdf.text('Cliente', margin + 28, yPosition + 4);
-  pdf.text('Provincia', margin + 58, yPosition + 4);
-  pdf.text('Raza', margin + 82, yPosition + 4);
-  pdf.text('Cant.', margin + 109, yPosition + 4);
-  pdf.text('Tipo Dosis', margin + 125, yPosition + 4);
-  pdf.text('Fecha de Entrega', margin + 162, yPosition + 4);
+  // Headers de tabla
+  const printTableHeaders = (y) => {
+    pdf.setFillColor(139, 21, 56);
+    pdf.rect(margin, y, pageWidth - 2 * margin, 6, 'F');
+    pdf.setFontSize(7);
+    pdf.setFont('helvetica', 'bold');
+    pdf.setTextColor(255, 255, 255);
 
+    // Definición de columnas
+    pdf.text('N° Pedido', margin + 2, y + 4);
+    pdf.text('Cliente', margin + 25, y + 4);
+    pdf.text('Raza', margin + 75, y + 4);
+    pdf.text('Cant.', margin + 100, y + 4);
+    pdf.text('Tipo Dosis', margin + 115, y + 4);
+    pdf.text('Total', margin + 145, y + 4); // Nueva columna Total
+    pdf.text('Fecha Entrega', margin + 160, y + 4);
+  };
+
+  printTableHeaders(yPosition);
   yPosition += 10;
 
-  // Procesar cada pedido - CADA ITEM EN SU PROPIO RENGLÓN
-  pedidosParaReporte.forEach((pedido, pedidoIndex) => {
-    const cliente = pedido.clienteInfo?.empresa || pedido.cliente?.empresa || 'Cliente';
-    const clienteTruncado = cliente.length > 17 ? cliente.substring(0, 14) + '...' : cliente;
-    const numeroPedido = pedido.numeroPedido || `PED-${pedidoIndex + 1}`;
+  // Agrupar pedidos por provincia
+  const pedidosPorProvincia = {};
+  pedidosParaReporte.forEach(p => {
+    const provincia = (p.clienteInfo?.provincia || p.cliente?.provincia || 'SIN PROVINCIA').toUpperCase();
+    if (!pedidosPorProvincia[provincia]) pedidosPorProvincia[provincia] = [];
+    pedidosPorProvincia[provincia].push(p);
+  });
 
-    // Extraer provincia del pedido
-    const provincia = pedido.clienteInfo?.provincia || pedido.cliente?.provincia || 'N/A';
-    const provinciaTruncada = provincia.length > 12 ? provincia.substring(0, 9) + '...' : provincia;
-
-    // Debug: verificar qué fechas están disponibles
-    console.log('Pedido:', numeroPedido, 'fechas disponibles:', {
-      fechaLlegadaDeseada: pedido.fechaLlegadaDeseada,
-      fechaEntrega: pedido.fechaEntrega,
-      fechaPedido: pedido.fechaPedido,
-      tipoLlegada: typeof pedido.fechaLlegadaDeseada,
-      tipoPedido: typeof pedido.fechaPedido
-    });
-
-    // Función helper para convertir cualquier fecha a string para mostrar en tabla
-    function convertirFechaParaTabla(fecha) {
-      // Si es string en formato YYYY-MM-DD, extraer directamente día y mes
-      if (typeof fecha === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(fecha)) {
-        const [year, month, day] = fecha.split('-');
-        return `${day}/${month}`;
-      }
-
-      const fechaObj = convertirFechaADate(fecha);
-      if (!fechaObj) return 'N/A';
-
-      // Usar UTC para evitar problemas de zona horaria
-      const day = fechaObj.getUTCDate().toString().padStart(2, '0');
-      const month = (fechaObj.getUTCMonth() + 1).toString().padStart(2, '0');
-      return `${day}/${month}`;
+  // Iterar por provincias ordenadas
+  Object.keys(pedidosPorProvincia).sort().forEach(provincia => {
+    // Verificar espacio para cabecera de provincia
+    if (yPosition > pageHeight - 25) {
+      pdf.addPage();
+      yPosition = 20;
+      printTableHeaders(yPosition);
+      yPosition += 10;
     }
 
-    // Prioridad: fechaLlegadaDeseada > fechaEntrega > fechaPedido
-    const fechaEntrega = convertirFechaParaTabla(pedido.fechaLlegadaDeseada) !== 'N/A' ?
-      convertirFechaParaTabla(pedido.fechaLlegadaDeseada) :
-      (convertirFechaParaTabla(pedido.fechaEntrega) !== 'N/A' ?
-        convertirFechaParaTabla(pedido.fechaEntrega) :
-        convertirFechaParaTabla(pedido.fechaPedido));
+    // Cabecera de Provincia
+    pdf.setFillColor(230, 230, 230);
+    pdf.rect(margin, yPosition - 4, pageWidth - 2 * margin, 6, 'F');
+    pdf.setFontSize(8);
+    pdf.setFont('helvetica', 'bold');
+    pdf.setTextColor(0, 0, 0);
+    pdf.text(`PROVINCIA: ${provincia}`, margin + 2, yPosition);
+    yPosition += 6;
 
-    console.log('Fecha final para PDF:', fechaEntrega);
+    // Pedidos de la provincia
+    pedidosPorProvincia[provincia].forEach((pedido, index) => {
+      const cliente = pedido.clienteInfo?.empresa || pedido.cliente?.empresa || 'Cliente';
+      const clienteTruncado = cliente.length > 25 ? cliente.substring(0, 22) + '...' : cliente;
+      const numeroPedido = pedido.numeroPedido || `PED-${index}`;
+      const fechaEntrega = convertirFechaParaTabla(pedido.fechaLlegadaDeseada);
 
-    // Construir lista de items
-    const items = [];
-    if (pedido.items && pedido.items.length > 0) {
-      pedido.items.forEach(item => {
-        items.push({
-          raza: item.raza || 'N/A',
-          cantidad: item.cantidad || 0,
-          tipoDosis: item.tipoDosis || 'N/A'
-        });
-      });
-    } else {
-      // Compatibilidad con pedidos antiguos
-      items.push({
-        raza: pedido.raza || 'N/A',
-        cantidad: pedido.cantidad || 0,
-        tipoDosis: pedido.tipoDosis || 'N/A'
-      });
-    }
+      // Calcular total del pedido
+      const items = (pedido.items && pedido.items.length > 0) ? pedido.items : [pedido];
+      const totalPedido = items.reduce((sum, item) => sum + (parseInt(item.cantidad) || 0), 0);
 
-    // Imprimir cada item en su propia fila
-    items.forEach((item, itemIndex) => {
-      // Verificar si necesitamos nueva página
-      if (yPosition > pageHeight - 35) {
-        pdf.addPage();
-        yPosition = 20;
-
-        // Repetir header en nueva página
-        pdf.setFontSize(10);
-        pdf.setFont('helvetica', 'bold');
-        pdf.setTextColor(139, 21, 56);
-        pdf.text('GUÍA DE PEDIDOS DEL DÍA (continuación)', pageWidth / 2, yPosition, { align: 'center' });
-        yPosition += 10;
-
-        // Headers de tabla
-        pdf.setFillColor(139, 21, 56);
-        pdf.rect(margin, yPosition, pageWidth - 2 * margin, 6, 'F');
+      items.forEach((item, itemIndex) => {
+        if (yPosition > pageHeight - 15) {
+          pdf.addPage();
+          yPosition = 20;
+          printTableHeaders(yPosition);
+          yPosition += 10;
+        }
 
         pdf.setFontSize(7);
-        pdf.setFont('helvetica', 'bold');
-        pdf.setTextColor(255, 255, 255);
-        pdf.text('N° Pedido', margin + 2, yPosition + 4);
-        pdf.text('Cliente', margin + 28, yPosition + 4);
-        pdf.text('Provincia', margin + 58, yPosition + 4);
-        pdf.text('Raza', margin + 82, yPosition + 4);
-        pdf.text('Cant.', margin + 109, yPosition + 4);
-        pdf.text('Tipo Dosis', margin + 125, yPosition + 4);
-        pdf.text('Fecha de Entrega', margin + 162, yPosition + 4);
-
-        yPosition += 10;
-      }
-
-      // Fondo alternado para mejor legibilidad
-      if (pedidoIndex % 2 === 0) {
-        pdf.setFillColor(248, 248, 248);
-        pdf.rect(margin, yPosition - 3, pageWidth - 2 * margin, 5, 'F');
-      }
-
-      pdf.setFontSize(7);
-      pdf.setFont('helvetica', 'normal');
-      pdf.setTextColor(0, 0, 0);
-
-      // Solo mostrar número, cliente y provincia en la primera fila del pedido
-      if (itemIndex === 0) {
-        pdf.setFont('helvetica', 'bold');
-        pdf.text(numeroPedido, margin + 2, yPosition);
         pdf.setFont('helvetica', 'normal');
-        pdf.text(clienteTruncado, margin + 28, yPosition);
-        pdf.text(provinciaTruncada, margin + 58, yPosition);
-      }
+        pdf.setTextColor(0, 0, 0);
 
-      // Mostrar item
-      pdf.text(item.raza, margin + 82, yPosition); // Ajustado a la posición del header 'Raza'
-      pdf.text(item.cantidad.toString(), margin + 109, yPosition); // Ajustado a la posición del header 'Cant.'
-      pdf.text(item.tipoDosis, margin + 125, yPosition); // Ajustado a la posición del header 'Tipo Dosis'
+        // Solo mostrar datos generales del pedido en la primera línea del item
+        if (itemIndex === 0) {
+          pdf.text(String(numeroPedido), margin + 2, yPosition);
+          pdf.text(clienteTruncado, margin + 25, yPosition);
+          pdf.text(String(totalPedido), margin + 145, yPosition); // Total del pedido
+          pdf.text(String(fechaEntrega), margin + 160, yPosition);
+        }
 
-      // Fecha de entrega solo en primera fila
-      if (itemIndex === 0) {
-        pdf.text(fechaEntrega, margin + 172, yPosition); // Ajustado a la posición del header 'Fecha de Entrega'
-      }
+        const raza = item.raza || pedido.raza || '-';
+        const cantidad = item.cantidad || pedido.cantidad || 0;
+        const tipo = (item.tipoDosis || pedido.tipoDosis || 'tradicional');
 
-      yPosition += 5;
+        pdf.text(String(raza), margin + 75, yPosition);
+        pdf.text(String(cantidad), margin + 100, yPosition);
+        pdf.text(String(tipo), margin + 115, yPosition);
+
+        // Línea separadora sutil
+        pdf.setDrawColor(220, 220, 220);
+        pdf.line(margin, yPosition + 2, pageWidth - margin, yPosition + 2);
+
+        yPosition += 6;
+      });
     });
-
-    // Línea separadora sutil entre pedidos
-    pdf.setDrawColor(220, 220, 220);
-    pdf.setLineWidth(0.3);
-    pdf.line(margin + 2, yPosition, pageWidth - margin - 2, yPosition);
-    yPosition += 2;
+    yPosition += 4; // Espacio entre provincias
   });
 
   // Sección de notas y observaciones
-  yPosition += 12;
+  yPosition += 8;
   if (yPosition > pageHeight - 55) {
     pdf.addPage();
     yPosition = 25;
@@ -362,10 +318,8 @@ export const generateGuiaPedidosDia = async (pedidos, fecha = new Date()) => {
   pdf.setFontSize(8);
   pdf.setFont('helvetica', 'normal');
   pdf.setTextColor(150, 150, 150);
-  pdf.text('Observaciones del día:', margin + 3, yPosition);
-  yPosition += 6;
-
-  // Líneas para escribir
+  pdf.text('Observaciones del día:', margin, yPosition);
+  yPosition += 5;
   for (let i = 0; i < 4; i++) {
     pdf.setDrawColor(200, 200, 200);
     pdf.setLineWidth(0.3);
