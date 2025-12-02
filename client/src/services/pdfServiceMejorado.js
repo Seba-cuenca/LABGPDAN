@@ -167,7 +167,7 @@ export const generateGuiaPedidosDia = async (pedidos, fecha = new Date()) => {
 
   // Resumen por raza
   const resumenRazas = {};
-  pedidosRegistrados.forEach(pedido => {
+  pedidosParaReporte.forEach(pedido => {
     if (pedido.items && pedido.items.length > 0) {
       pedido.items.forEach(item => {
         if (!resumenRazas[item.raza]) resumenRazas[item.raza] = 0;
@@ -211,7 +211,7 @@ export const generateGuiaPedidosDia = async (pedidos, fecha = new Date()) => {
   yPosition += 10;
 
   // Procesar cada pedido - CADA ITEM EN SU PROPIO RENGLÓN
-  pedidosRegistrados.forEach((pedido, pedidoIndex) => {
+  pedidosParaReporte.forEach((pedido, pedidoIndex) => {
     const cliente = pedido.clienteInfo?.empresa || pedido.cliente?.empresa || 'Cliente';
     const clienteTruncado = cliente.length > 17 ? cliente.substring(0, 14) + '...' : cliente;
     const numeroPedido = pedido.numeroPedido || `PED-${pedidoIndex + 1}`;
