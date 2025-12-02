@@ -861,16 +861,23 @@ Email: ${remitente}`;
     }
 
     const pedidosFiltrados = pedidos.filter(pedido => {
-      // Obtener la fecha de LLEGADA DESEADA del pedido (NO la fecha de creación)
-      let fechaLlegada = null;
+      let fechaLlegadaStr = '';
+      let fecha = null;
 
-      if (pedido.fechaLlegadaDeseada) {
-        // Convertir a Date si es Timestamp de Firebase
+      if (!pedido.fechaLlegadaDeseada) {
+        console.log(`⚠️ Pedido ${pedido.numeroPedido} sin fechaLlegadaDeseada`);
+        return false;
+      }
+
+      if (typeof pedido.fechaLlegadaDeseada === 'string') {
+        // Si es string (ej: "2025-12-03"), usarlo directamente (cortando hora si la tiene)
+        fechaLlegadaStr = pedido.fechaLlegadaDeseada.split('T')[0];
+      } else {
+        // Si es objeto Date o Timestamp
         if (pedido.fechaLlegadaDeseada.toDate) {
-          fechaLlegada = pedido.fechaLlegadaDeseada.toDate();
-        } else if (typeof pedido.fechaLlegadaDeseada === 'string') {
-          // Si es string, asegurarse de que sea formato YYYY-MM-DD
-          fechaLlegada = new Date(pedido.fechaLlegadaDeseada + 'T00:00:00');
+          fecha = pedido.fechaLlegadaDeseada.toDate(); // Firestore Timestamp
+        } else if (pedido.fechaLlegadaDeseada instanceof Date) {
+          fecha = pedido.fechaLlegadaDeseada;
         } else {
           fecha = new Date(pedido.fechaLlegadaDeseada);
         }
@@ -894,7 +901,6 @@ Email: ${remitente}`;
         case 'dia':
           // Comparación EXACTA de fechas
           cumpleFiltro = fechaLlegadaStr === filtro.fechaEspecifica;
-          console.log(`  → Comparando: "${fechaLlegadaStr}" === "${filtro.fechaEspecifica}" = ${cumpleFiltro}`);
           break;
 
         case 'semana':
@@ -917,11 +923,9 @@ Email: ${remitente}`;
           cumpleFiltro = true;
       }
 
-      // Solo incluir pedidos que estén en estados procesables Y cumplan el filtro de fecha
-      const esEstadoProcesable = ['registrado', 'pendiente', 'en_proceso', 'listo'].includes(pedido.estado);
+      // Incluir todos los estados relevantes para la guía del día, incluso si ya fueron procesados
+      const esEstadoProcesable = ['registrado', 'pendiente', 'en_proceso', 'listo', 'en_viaje', 'entregado', 'recibido'].includes(pedido.estado);
       const incluir = cumpleFiltro && esEstadoProcesable;
-
-      console.log(`  → Incluir: ${incluir} (cumpleFiltro=${cumpleFiltro}, esEstadoProcesable=${esEstadoProcesable})`);
 
       return incluir;
     });
