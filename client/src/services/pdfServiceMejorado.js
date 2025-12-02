@@ -55,10 +55,8 @@ export const generateGuiaPedidosDia = async (pedidos, fecha = new Date()) => {
   const pageHeight = pdf.internal.pageSize.height;
   const margin = 12;
 
-  // Filtrar pedidos registrados (pendientes de procesar)
-  const pedidosRegistrados = pedidos.filter(p =>
-    ['registrado', 'pendiente', 'en_proceso', 'listo'].includes(p.estado)
-  );
+  // Usar directamente los pedidos pasados como argumento (ya vienen filtrados por el dashboard)
+  const pedidosParaReporte = pedidos;
 
   // Función helper para convertir cualquier fecha a objeto Date
   function convertirFechaADate(fecha) {
@@ -150,16 +148,19 @@ export const generateGuiaPedidosDia = async (pedidos, fecha = new Date()) => {
   pdf.setFontSize(9);
   pdf.setFont('helvetica', 'normal');
   pdf.setTextColor(0, 0, 0);
-  pdf.text(`Total de pedidos a procesar: ${pedidosRegistrados.length}`, margin + 8, yPosition);
+  pdf.text(`Total de pedidos a procesar: ${pedidosParaReporte.length}`, margin + 8, yPosition);
   yPosition += 5;
 
-  // Calcular total de dosis por pedido (sumando items)
-  const totalDosis = pedidosRegistrados.reduce((sum, pedido) => {
-    if (pedido.items && pedido.items.length > 0) {
-      return sum + pedido.items.reduce((itemSum, item) => itemSum + (item.cantidad || 0), 0);
-    }
-    return sum + (pedido.cantidad || 0);
-  }, 0);
+  // Calcular totales
+  const totalPedidos = pedidosParaReporte.length;
+  const totalDosis = pedidosParaReporte.reduce((sum, p) => sum + (parseInt(p.cantidad) || 0), 0);
+
+  // Agrupar por raza
+  const dosisPorRaza = pedidosParaReporte.reduce((acc, p) => {
+    const raza = p.raza || 'Desconocida';
+    acc[raza] = (acc[raza] || 0) + (parseInt(p.cantidad) || 0);
+    return acc;
+  }, {});
 
   pdf.text(`Total de dosis a producir: ${totalDosis}`, margin + 8, yPosition);
   yPosition += 5;
