@@ -259,7 +259,7 @@ export const pedidoService = {
           createdAt: convertirFechaFirebase(data.createdAt),
           updatedAt: convertirFechaFirebase(data.updatedAt),
           fechaPedido: convertirFechaFirebase(data.fechaPedido),
-          fechaLlegadaDeseada: convertirFechaFirebase(data.fechaLlegadaDeseada),
+          fechaLlegadaDeseada: data.fechaLlegadaDeseada, // Mantener como string YYYY-MM-DD
           fechaProcesamiento: convertirFechaFirebase(data.fechaProcesamiento)
         };
       });
@@ -315,7 +315,7 @@ export const pedidoService = {
               observaciones: data.observaciones || '',
               estado: data.estado || 'registrado',
               fechaPedido: data.fechaPedido?.toDate ? data.fechaPedido.toDate() : data.fechaPedido,
-              fechaLlegadaDeseada: data.fechaLlegadaDeseada?.toDate ? data.fechaLlegadaDeseada.toDate() : data.fechaLlegadaDeseada,
+              fechaLlegadaDeseada: data.fechaLlegadaDeseada, // Mantener como string YYYY-MM-DD
               createdAt: data.createdAt?.toDate ? data.createdAt.toDate() : data.createdAt,
               updatedAt: data.updatedAt?.toDate ? data.updatedAt.toDate() : data.updatedAt,
               // Compatibilidad con pedidos antiguos
@@ -402,7 +402,7 @@ export const pedidoService = {
               observaciones: data.observaciones || '',
               estado: data.estado || 'pendiente',
               fechaPedido: data.fechaPedido?.toDate ? data.fechaPedido.toDate() : data.fechaPedido,
-              fechaLlegadaDeseada: data.fechaLlegadaDeseada?.toDate ? data.fechaLlegadaDeseada.toDate() : data.fechaLlegadaDeseada,
+              fechaLlegadaDeseada: data.fechaLlegadaDeseada, // Mantener como string YYYY-MM-DD
               createdAt: data.createdAt?.toDate ? data.createdAt.toDate() : data.createdAt,
               updatedAt: data.updatedAt?.toDate ? data.updatedAt.toDate() : data.updatedAt,
               animalId: data.animalId || null,
@@ -482,7 +482,7 @@ export const pedidoService = {
             // Convertir timestamps de Firebase a fechas - MEJORADO
             createdAt: convertirFechaFirebase(data.createdAt),
             fechaPedido: convertirFechaFirebase(data.fechaPedido),
-            fechaLlegadaDeseada: convertirFechaFirebase(data.fechaLlegadaDeseada),
+            fechaLlegadaDeseada: data.fechaLlegadaDeseada, // Mantener como string YYYY-MM-DD
             fechaProcesamiento: convertirFechaFirebase(data.fechaProcesamiento)
           };
           pedidos.push(pedido);
@@ -646,7 +646,7 @@ export const pedidoService = {
           createdAt: data.createdAt?.toDate(),
           updatedAt: data.updatedAt?.toDate(),
           fechaPedido: data.fechaPedido?.toDate(),
-          fechaLlegadaDeseada: data.fechaLlegadaDeseada?.toDate(),
+          fechaLlegadaDeseada: data.fechaLlegadaDeseada, // Mantener como string YYYY-MM-DD
           fechaRecepcion: data.fechaRecepcion?.toDate()
         };
       }
