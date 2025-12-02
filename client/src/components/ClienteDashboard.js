@@ -1124,7 +1124,11 @@ const ClienteDashboard = ({ user, onLogout }) => {
                     const estaCerrado = pedido.pedidoCerrado === true || pedido.estado === 'recibido';
                     return mostrarHistorial ? estaCerrado : !estaCerrado;
                   })
-                  // Ya están ordenados por fecha descendente en fetchPedidos
+                  .sort((a, b) => {
+                    const fechaA = a.fechaPedido ? new Date(a.fechaPedido) : new Date(0);
+                    const fechaB = b.fechaPedido ? new Date(b.fechaPedido) : new Date(0);
+                    return fechaB - fechaA; // Descendente (más nuevo primero)
+                  })
                   .map(pedido => (
                     <div key={pedido._id || pedido.id} className="pedido-card">
                       <div className="pedido-header">
