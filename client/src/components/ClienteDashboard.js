@@ -295,8 +295,14 @@ const ClienteDashboard = ({ user, onLogout }) => {
         ...newPedido,
         clienteId: user.id,
         clienteInfo: {
-          empresa: user.empresa || user.username,
-          contacto: user.username
+          empresa: user.empresa || user.razonSocial || user.nombreFantasia || user.username,
+          contacto: user.username,
+          provincia: user.provincia || 'N/A',
+          ciudad: user.ciudad || 'N/A',
+          direccion: user.direccion || '',
+          email: user.email || '',
+          telefono: user.telefono || '',
+          cuit: user.cuit || ''
         },
         fechaPedido: new Date(),
         estado: 'registrado',
