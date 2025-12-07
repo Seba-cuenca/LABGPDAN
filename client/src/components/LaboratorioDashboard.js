@@ -986,8 +986,47 @@ Email: ${remitente}`;
 
       console.log('📄 Generando PDF con fecha:', fechaParaPDF);
 
+      // Cargar usuarios para enriquecer pedidos con información del cliente
+      let usuarios = [];
+      try {
+        const usersData = await userService.getUsers();
+        usuarios = Array.isArray(usersData) ? usersData : [];
+        console.log(`📋 ${usuarios.length} usuarios cargados para enriquecimiento`);
+      } catch (e) {
+        console.warn('⚠️ No se pudieron cargar usuarios para enriquecimiento:', e.message);
+      }
+
+      // Enriquecer pedidos con información del cliente si es necesario
+      const pedidosEnriquecidos = pedidosFiltrados.map(pedido => {
+        let empresaActual = pedido.clienteInfo?.empresa || pedido.cliente?.empresa || '';
+
+        // Si no hay empresa o parece ser un username (sin espacios, todo minúsculas, contiene guiones)
+        const pareceUsername = !empresaActual ||
+          (empresaActual.length < 30 && !empresaActual.includes(' ') &&
+            (empresaActual.includes('-') || empresaActual === empresaActual.toLowerCase()));
+
+        if (pareceUsername && pedido.clienteId && usuarios && usuarios.length > 0) {
+          const cliente = usuarios.find(u => u.id === pedido.clienteId);
+          if (cliente) {
+            const nombreReal = cliente.empresa || cliente.razonSocial || cliente.nombreFantasia;
+            if (nombreReal) {
+              console.log(`🔄 Enriqueciendo pedido ${pedido.numeroPedido}: "${empresaActual}" -> "${nombreReal}"`);
+              return {
+                ...pedido,
+                clienteInfo: {
+                  ...pedido.clienteInfo,
+                  empresa: nombreReal,
+                  provincia: cliente.provincia || pedido.clienteInfo?.provincia || 'N/A'
+                }
+              };
+            }
+          }
+        }
+        return pedido;
+      });
+
       // Generar PDF de la guía de pedidos
-      const pdf = await generateGuiaPedidosDia(pedidosFiltrados, fechaParaPDF);
+      const pdf = await generateGuiaPedidosDia(pedidosEnriquecidos, fechaParaPDF);
 
       console.log('💾 Descargando PDF...');
       // Descargar PDF
