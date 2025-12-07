@@ -247,6 +247,13 @@ const ComercialDashboard = ({ user, onLogout }) => {
     setLoading(true);
 
     try {
+      // Validación obligatoria de Razón Social o Nombre Fantasía
+      if (!nuevoCliente.razonSocial?.trim() && !nuevoCliente.nombreFantasia?.trim()) {
+        setMessage('❌ Debe especificar la Razón Social o el Nombre Fantasía del cliente');
+        setLoading(false);
+        return;
+      }
+
       // Obtener coordenadas si no las tiene
       if (!nuevoCliente.latitud || !nuevoCliente.longitud) {
         await obtenerCoordenadas(nuevoCliente.direccion, nuevoCliente.ciudad, nuevoCliente.provincia);
@@ -293,6 +300,8 @@ const ComercialDashboard = ({ user, onLogout }) => {
 
       await userService.createUser({
         ...nuevoCliente,
+        // Campo empresa para que aparezca correctamente en PDFs y reportes
+        empresa: nuevoCliente.razonSocial?.trim() || nuevoCliente.nombreFantasia?.trim() || username,
         username: username,
         password: password,
         role: 'cliente',
@@ -331,7 +340,14 @@ const ComercialDashboard = ({ user, onLogout }) => {
     if (!clienteEditando) return;
     setLoading(true);
     try {
-      await userService.updateUser(clienteEditando.id, clienteEditando);
+      // Actualizar campo empresa si se modificó razón social o nombre fantasía
+      const datosActualizados = {
+        ...clienteEditando,
+        empresa: clienteEditando.razonSocial?.trim() || clienteEditando.nombreFantasia?.trim() || clienteEditando.username,
+        updatedAt: new Date()
+      };
+
+      await userService.updateUser(clienteEditando.id, datosActualizados);
       setMessage('✅ Cliente actualizado exitosamente');
       setShowEditModal(false);
       setClienteEditando(null);
