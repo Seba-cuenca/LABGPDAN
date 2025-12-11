@@ -997,29 +997,36 @@ Email: ${remitente}`;
       }
 
       // Enriquecer pedidos con información del cliente si es necesario
+      // Enriquecer pedidos con información del cliente si es necesario
       const pedidosEnriquecidos = pedidosFiltrados.map(pedido => {
         let empresaActual = pedido.clienteInfo?.empresa || pedido.cliente?.empresa || '';
+        let provinciaActual = pedido.clienteInfo?.provincia || pedido.cliente?.provincia || '';
 
-        // Si no hay empresa o parece ser un username (sin espacios, todo minúsculas, contiene guiones)
+        const tieneProvincia = provinciaActual && provinciaActual !== 'N/A';
         const pareceUsername = !empresaActual ||
           (empresaActual.length < 30 && !empresaActual.includes(' ') &&
             (empresaActual.includes('-') || empresaActual === empresaActual.toLowerCase()));
 
-        if (pareceUsername && pedido.clienteId && usuarios && usuarios.length > 0) {
+        // Si falta provincia O el nombre parece incorrecto, intentamos enriquecer
+        if ((!tieneProvincia || pareceUsername) && pedido.clienteId && usuarios && usuarios.length > 0) {
           const cliente = usuarios.find(u => u.id === pedido.clienteId);
           if (cliente) {
             const nombreReal = cliente.empresa || cliente.razonSocial || cliente.nombreFantasia;
-            if (nombreReal) {
-              console.log(`🔄 Enriqueciendo pedido ${pedido.numeroPedido}: "${empresaActual}" -> "${nombreReal}"`);
-              return {
-                ...pedido,
-                clienteInfo: {
-                  ...pedido.clienteInfo,
-                  empresa: nombreReal,
-                  provincia: cliente.provincia || pedido.clienteInfo?.provincia || 'N/A'
-                }
-              };
-            }
+            const provinciaReal = cliente.provincia || provinciaActual || 'N/A';
+
+            // Determinar qué nombre exar: el real si lo encontramos y el actual era malo, o mantenemos el actual
+            const nombreFinal = (pareceUsername && nombreReal) ? nombreReal : empresaActual;
+
+            console.log(`🔄 Enriqueciendo pedido ${pedido.numeroPedido}: Prov="${provinciaActual}"->"${provinciaReal}", Empresa="${empresaActual}"->"${nombreFinal}"`);
+
+            return {
+              ...pedido,
+              clienteInfo: {
+                ...pedido.clienteInfo,
+                empresa: nombreFinal,
+                provincia: provinciaReal
+              }
+            };
           }
         }
         return pedido;
