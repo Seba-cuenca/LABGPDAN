@@ -1,0 +1,49 @@
+name: Deploy to Hostinger
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch: # Permite ejecutar manualmente desde GitHub
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    
+    steps:
+      # 1. Checkout del código
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # 2. Setup Node.js
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '18'
+          cache: 'npm'
+          cache-dependency-path: client/package-lock.json
+
+      # 3. Instalar dependencias
+      - name: Install dependencies
+        run: npm ci
+        working-directory: client
+
+      # 4. Build de producción
+      - name: Build React app
+        run: CI=false npm run build
+        working-directory: client
+
+      # 5. Copiar .htaccess al build (para SPA routing)
+      - name: Copy .htaccess
+        run: cp public/.htaccess client/build/.htaccess || true
+
+      # 6. Deploy via FTP a Hostinger
+      - name: Deploy to Hostinger via FTP
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.4
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          local-dir: ./client/build/
+          server-dir: /public_html/
+          dangerous-clean-slate: false
