@@ -1860,6 +1860,39 @@ Email: ${remitente}`;
     }
   };
 
+  const toggleAgd = async (pedido, itemIndex) => {
+    try {
+      let updatedItems = [];
+      let updates = {};
+
+      if (pedido.items && pedido.items.length > 0) {
+        updatedItems = pedido.items.map((item, index) => 
+          index === itemIndex ? { ...item, agd: !item.agd } : item
+        );
+        updates.items = updatedItems;
+      } else {
+        // Compatibilidad con pedidos antiguos
+        updates.agd = !pedido.agd;
+      }
+
+      // Usar Firebase directamente para actualizar
+      await pedidoService.updatePedido(pedido._id || pedido.id, updates);
+
+      // Actualizar localmente
+      setPedidos(prevPedidos =>
+        prevPedidos.map(p =>
+          (p._id === pedido._id || p.id === pedido.id) ? { ...p, ...updates } : p
+        )
+      );
+
+      setMessage('Laboratorio de fabricación actualizado');
+      setTimeout(() => setMessage(''), 2000);
+    } catch (error) {
+      console.error('Error actualizando AGD:', error);
+      setMessage('Error al actualizar laboratorio: ' + error.message);
+    }
+  };
+
   const cambiarEstado = (pedido, nuevoEstado) => {
     const updates = { estado: nuevoEstado };
 
@@ -2548,10 +2581,19 @@ Email: ${remitente}`;
                           {pedido.items && pedido.items.length > 0 ? (
                             <div className="pedido-items-lab">
                               {pedido.items.map((item, index) => (
-                                <div key={index} className="pedido-item-lab">
-                                  <span className="item-raza">{item.raza}</span>
-                                  <span className="item-cantidad">{item.cantidad} dosis</span>
+                                <div key={index} className="pedido-item-lab" style={{ display: 'flex', alignItems: 'center', gap: '15px', marginBottom: '5px' }}>
+                                  <span className="item-raza" style={{ minWidth: '80px' }}>{item.raza}</span>
+                                  <span className="item-cantidad" style={{ minWidth: '70px' }}>{item.cantidad} dosis</span>
                                   <span className="item-tipo">({item.tipoDosis})</span>
+                                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', marginLeft: 'auto', fontSize: '0.85rem', cursor: 'pointer', backgroundColor: item.agd ? '#8b1538' : '#f0f0f0', color: item.agd ? 'white' : '#333', padding: '2px 8px', borderRadius: '4px', border: '1px solid #8b1538', fontWeight: 'bold', transition: 'all 0.2s' }}>
+                                    <input 
+                                      type="checkbox" 
+                                      checked={item.agd || false} 
+                                      onChange={() => toggleAgd(pedido, index)}
+                                      style={{ cursor: 'pointer' }}
+                                    />
+                                    AGD
+                                  </label>
                                 </div>
                               ))}
                               <div className="total-dosis">
@@ -2561,10 +2603,19 @@ Email: ${remitente}`;
                           ) : (
                             // Compatibilidad con pedidos antiguos
                             <div className="pedido-items-lab">
-                              <div className="pedido-item-lab">
-                                <span className="item-raza">{pedido.raza || 'N/A'}</span>
-                                <span className="item-cantidad">{pedido.cantidad || 0} dosis</span>
+                              <div className="pedido-item-lab" style={{ display: 'flex', alignItems: 'center', gap: '15px' }}>
+                                <span className="item-raza" style={{ minWidth: '80px' }}>{pedido.raza || 'N/A'}</span>
+                                <span className="item-cantidad" style={{ minWidth: '70px' }}>{pedido.cantidad || 0} dosis</span>
                                 <span className="item-tipo">({pedido.tipoDosis || 'N/A'})</span>
+                                <label style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', marginLeft: 'auto', fontSize: '0.85rem', cursor: 'pointer', backgroundColor: pedido.agd ? '#8b1538' : '#f0f0f0', color: pedido.agd ? 'white' : '#333', padding: '2px 8px', borderRadius: '4px', border: '1px solid #8b1538', fontWeight: 'bold', transition: 'all 0.2s' }}>
+                                  <input 
+                                    type="checkbox" 
+                                    checked={pedido.agd || false} 
+                                    onChange={() => toggleAgd(pedido, -1)}
+                                    style={{ cursor: 'pointer' }}
+                                  />
+                                  AGD
+                                </label>
                               </div>
                             </div>
                           )}

@@ -142,6 +142,32 @@ const getAnimalStats = async (animalId, pedidos) => {
   };
 };
 
+// Función para obtener el número de pedido con el prefijo correcto según AGD/GPDAN
+const getNumeroPedidoConPrefijo = (pedido) => {
+  let numOriginal = pedido.numeroPedido || '';
+  // Quitar prefijos conocidos si ya los tiene
+  let baseNumber = numOriginal.replace(/^(GPAGD|GP|AG)/, '');
+  
+  if (!baseNumber) {
+    baseNumber = numOriginal;
+  }
+  
+  // Solo 4 dígitos numéricos luego de las letras
+  baseNumber = baseNumber.substring(0, 4);
+  
+  const items = (pedido.items && pedido.items.length > 0) ? pedido.items : [pedido];
+  const hasAgd = items.some(item => item.agd);
+  const hasGpdan = items.some(item => !item.agd);
+  
+  if (hasAgd && hasGpdan) {
+    return `GPAGD${baseNumber}`;
+  } else if (hasAgd) {
+    return `AG${baseNumber}`;
+  } else {
+    return `GP${baseNumber}`;
+  }
+};
+
 export const generatePedidoPDF = async (pedido, cliente, todosPedidos = []) => {
   const pdf = new jsPDF();
   
@@ -149,8 +175,10 @@ export const generatePedidoPDF = async (pedido, cliente, todosPedidos = []) => {
   const pageWidth = pdf.internal.pageSize.width;
   const margin = 20;
   
+  const numeroPedidoConPrefijo = getNumeroPedidoConPrefijo(pedido);
+  
   // Header con logo GPDAN/DANBRED
-  let yPosition = addGPDANHeader(pdf, `REPORTE DE PEDIDO - ${pedido.numeroPedido}`);
+  let yPosition = addGPDANHeader(pdf, `REPORTE DE PEDIDO - ${numeroPedidoConPrefijo}`);
   
   yPosition += 10;
 
@@ -179,7 +207,7 @@ export const generatePedidoPDF = async (pedido, cliente, todosPedidos = []) => {
   
   pdf.setFontSize(10);
   pdf.setTextColor(0, 0, 0);
-  pdf.text(`Número de Pedido: ${pedido.numeroPedido}`, margin + 10, yPosition);
+  pdf.text(`Número de Pedido: ${getNumeroPedidoConPrefijo(pedido)}`, margin + 10, yPosition);
   yPosition += 8;
   pdf.text(`Raza: ${pedido.raza}`, margin + 10, yPosition);
   yPosition += 8;

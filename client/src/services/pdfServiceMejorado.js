@@ -1,6 +1,32 @@
 import jsPDF from 'jspdf';
 import QRCode from 'qrcode';
 
+// Función para obtener el número de pedido con el prefijo correcto según AGD/GPDAN
+const getNumeroPedidoConPrefijo = (pedido) => {
+  let numOriginal = pedido.numeroPedido || '';
+  // Quitar prefijos conocidos si ya los tiene
+  let baseNumber = numOriginal.replace(/^(GPAGD|GP|AG)/, '');
+  
+  if (!baseNumber) {
+    baseNumber = numOriginal;
+  }
+  
+  // Solo 4 dígitos numéricos luego de las letras
+  baseNumber = baseNumber.substring(0, 4);
+  
+  const items = (pedido.items && pedido.items.length > 0) ? pedido.items : [pedido];
+  const hasAgd = items.some(item => item.agd);
+  const hasGpdan = items.some(item => !item.agd);
+  
+  if (hasAgd && hasGpdan) {
+    return `GPAGD${baseNumber}`;
+  } else if (hasAgd) {
+    return `AG${baseNumber}`;
+  } else {
+    return `GP${baseNumber}`;
+  }
+};
+
 // Función para agregar header con logo GPDAN/DANBRED mejorado
 const addGPDANHeader = (pdf, titulo = 'REPORTE GPDAN') => {
   const pageWidth = pdf.internal.pageSize.width;
@@ -214,12 +240,13 @@ export const generateGuiaPedidosDia = async (pedidos, fecha = new Date()) => {
 
     // Definición de columnas
     pdf.text('N° Pedido', margin + 2, y + 4);
-    pdf.text('Cliente', margin + 25, y + 4);
-    pdf.text('Raza', margin + 75, y + 4);
-    pdf.text('Cant.', margin + 100, y + 4);
-    pdf.text('Tipo Dosis', margin + 115, y + 4);
-    pdf.text('Total', margin + 145, y + 4); // Nueva columna Total
-    pdf.text('Fecha Entrega', margin + 160, y + 4);
+    pdf.text('Cliente', margin + 23, y + 4);
+    pdf.text('Raza', margin + 73, y + 4);
+    pdf.text('Cant.', margin + 98, y + 4);
+    pdf.text('Tipo Dosis', margin + 113, y + 4);
+    pdf.text('LAB', margin + 138, y + 4); // Nueva columna LAB
+    pdf.text('Total', margin + 153, y + 4);
+    pdf.text('Fecha Entrega', margin + 168, y + 4);
   };
 
   printTableHeaders(yPosition);
@@ -256,7 +283,7 @@ export const generateGuiaPedidosDia = async (pedidos, fecha = new Date()) => {
     pedidosPorProvincia[provincia].forEach((pedido, index) => {
       const cliente = pedido.clienteInfo?.empresa || pedido.cliente?.empresa || 'Cliente';
       const clienteTruncado = cliente.length > 25 ? cliente.substring(0, 22) + '...' : cliente;
-      const numeroPedido = pedido.numeroPedido || `PED-${index}`;
+      const numeroPedido = getNumeroPedidoConPrefijo(pedido);
       const fechaEntrega = convertirFechaParaTabla(pedido.fechaLlegadaDeseada);
 
       // Calcular total del pedido
@@ -278,18 +305,20 @@ export const generateGuiaPedidosDia = async (pedidos, fecha = new Date()) => {
         // Solo mostrar datos generales del pedido en la primera línea del item
         if (itemIndex === 0) {
           pdf.text(String(numeroPedido), margin + 2, yPosition);
-          pdf.text(clienteTruncado, margin + 25, yPosition);
-          pdf.text(String(totalPedido), margin + 145, yPosition); // Total del pedido
-          pdf.text(String(fechaEntrega), margin + 160, yPosition);
+          pdf.text(clienteTruncado, margin + 23, yPosition);
+          pdf.text(String(totalPedido), margin + 153, yPosition); // Total del pedido
+          pdf.text(String(fechaEntrega), margin + 168, yPosition);
         }
 
         const raza = item.raza || pedido.raza || '-';
         const cantidad = item.cantidad || pedido.cantidad || 0;
         const tipo = (item.tipoDosis || pedido.tipoDosis || 'tradicional');
+        const lab = item.agd ? 'AGD' : 'GPDAN';
 
-        pdf.text(String(raza), margin + 75, yPosition);
-        pdf.text(String(cantidad), margin + 100, yPosition);
-        pdf.text(String(tipo), margin + 115, yPosition);
+        pdf.text(String(raza), margin + 73, yPosition);
+        pdf.text(String(cantidad), margin + 98, yPosition);
+        pdf.text(String(tipo), margin + 113, yPosition);
+        pdf.text(String(lab), margin + 138, yPosition);
 
         // Línea separadora sutil
         pdf.setDrawColor(220, 220, 220);
