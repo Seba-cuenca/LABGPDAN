@@ -6,6 +6,10 @@
   /* Bordo medio */
   --gpdan-accent: #A91B47;
   /* Bordo accent */
+  --gpdan-celeste: #3BA8D0;
+  /* Celeste para barras y botones sobre fondo bordo */
+  --gpdan-celeste-dark: #2B8BB0;
+  --gpdan-celeste-light: #D6F0F8;
   --gpdan-light: #F8F1F3;
   /* Rosa muy claro */
   --gpdan-dark: #4A0B1A;
@@ -4210,7 +4214,7 @@ textarea:focus {
   align-items: center;
 }
 
-.barra-fill {
+.barra-container .barra-fill {
   height: 100%;
   border-radius: 15px;
   transition: width 0.5s ease;
@@ -6508,5 +6512,427 @@ Estilos para Modal de Edición de Cliente */
   
   .horario-corte-item {
     flex-wrap: wrap;
+  }
+}
+
+/* Contraste de valores en gráficos */
+.barra-item {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.barra-visual {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 30px;
+}
+
+.barra-visual .barra-fill {
+  height: 30px;
+  background: linear-gradient(90deg, #6B1028, #A91B47);
+  border-radius: 8px;
+  min-width: 4px;
+  flex-shrink: 0;
+}
+
+.barra-container {
+  overflow: hidden;
+}
+
+.barra-container .barra-fill {
+  background: linear-gradient(90deg, #6B1028, #A91B47);
+}
+
+.barra-valor {
+  position: static !important;
+  right: auto !important;
+  color: #1a1a1a !important;
+  background: #ffffff !important;
+  border: 1px solid #cfcfcf;
+  padding: 0.2rem 0.55rem;
+  border-radius: 8px;
+  min-width: 48px;
+  text-align: center;
+  font-weight: 700;
+  font-size: 0.85rem;
+  flex-shrink: 0;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+/* Gestión de Clientes - panel admin */
+.clientes-section {
+  padding: 1.25rem;
+  color: #1a1a1a;
+}
+
+.clientes-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+  margin-bottom: 1rem;
+  padding: 1rem 1.25rem;
+  background: rgba(255, 255, 255, 0.94);
+  border-radius: 12px;
+  border-bottom: none;
+}
+
+.clientes-header h3 {
+  color: var(--gpdan-primary);
+  margin: 0;
+}
+
+.clientes-subtitle {
+  margin: 0.25rem 0 0 0;
+  color: #555;
+  font-size: 0.9rem;
+}
+
+.clientes-header-actions {
+  display: flex;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.clientes-toolbar {
+  margin-bottom: 1rem;
+}
+
+.clientes-busqueda {
+  width: 100%;
+  max-width: 520px;
+  padding: 0.7rem 0.9rem;
+  border: 1px solid #d7d7d7;
+  border-radius: 8px;
+  font-size: 0.95rem;
+  background: #fff;
+  color: #1a1a1a;
+}
+
+.clientes-busqueda:focus {
+  outline: none;
+  border-color: var(--gpdan-primary);
+  box-shadow: 0 0 0 3px rgba(107, 16, 40, 0.15);
+}
+
+.clientes-lista {
+  background: rgba(255, 255, 255, 0.92);
+  border-radius: 12px;
+  padding: 1.25rem;
+}
+
+.clientes-lista h4 {
+  color: var(--gpdan-primary);
+  margin: 0 0 1rem 0;
+}
+
+.clientes-vacio {
+  color: #555;
+  margin: 0;
+}
+
+.clientes-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 1rem;
+}
+
+.cliente-card-admin {
+  background: #fff;
+  border: 1px solid #ececec;
+  border-top: 4px solid var(--gpdan-primary);
+  border-radius: 12px;
+  padding: 1.1rem;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08);
+}
+
+.cliente-card-admin.eliminado {
+  border-top-color: #6c757d;
+  opacity: 0.95;
+}
+
+.cliente-info h5 {
+  color: #1a1a1a;
+  word-break: break-word;
+}
+
+.cliente-cuit {
+  display: inline-block;
+  background: var(--gpdan-primary);
+  color: #ffffff !important;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.status-badge.eliminado {
+  background: #e9ecef;
+  color: #343a40;
+  border: 1px solid #ced4da;
+}
+
+.cliente-detalles {
+  display: grid;
+  gap: 0.45rem;
+}
+
+.cliente-detalles .detalle-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  color: #333;
+  margin-bottom: 0;
+}
+
+.cliente-detalles .detalle-item strong {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: #6b1028;
+}
+
+.cliente-detalles .detalle-item span,
+.cliente-detalles .detalle-item code {
+  color: #222;
+  word-break: break-word;
+}
+
+.credenciales-box {
+  background: #f8f1f3;
+  border: 1px solid #ead7dd;
+  border-radius: 8px;
+  padding: 0.6rem 0.75rem;
+}
+
+.credenciales-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  font-size: 0.85rem;
+}
+
+.credenciales-info code {
+  background: #fff;
+  padding: 0.1rem 0.35rem;
+  border-radius: 4px;
+  font-weight: 700;
+}
+
+.eliminacion-info strong {
+  color: #7a1d1d !important;
+}
+
+.cliente-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  justify-content: flex-start;
+  margin-top: auto;
+}
+
+.cliente-acciones .btn-sm {
+  flex: 1 1 calc(50% - 0.45rem);
+  min-width: 0;
+  white-space: normal;
+  line-height: 1.2;
+  text-align: center;
+}
+
+@media (max-width: 768px) {
+  .clientes-header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .clientes-header-actions {
+    width: 100%;
+  }
+
+  .clientes-header-actions .btn {
+    flex: 1;
+  }
+}
+
+.lab-comparacion {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+  margin: 0 0 1.5rem 0;
+}
+
+.lab-card {
+  background: rgba(255, 255, 255, 0.96);
+  border-radius: 12px;
+  padding: 1.25rem 1.4rem;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08);
+  border-top: 6px solid;
+}
+
+.lab-card.gpdan {
+  border-top-color: #6B1028;
+}
+
+.lab-card.agd {
+  border-top-color: #1b4f72;
+}
+
+.lab-card h3 {
+  margin: 0 0 1rem 0;
+  color: #1a1a1a;
+}
+
+.lab-card h4 {
+  margin: 1rem 0 0.4rem 0;
+  font-size: 0.85rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: #6B1028;
+}
+
+.lab-card.agd h4 {
+  color: #1b4f72;
+}
+
+.lab-metricas {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+}
+
+.lab-raza-row {
+  display: flex;
+  justify-content: space-between;
+  padding: 0.3rem 0;
+  border-bottom: 1px solid #eee;
+  color: #222;
+  text-transform: capitalize;
+}
+
+.lab-badge {
+  display: inline-block;
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #fff;
+}
+
+.lab-badge.lab-gpdan {
+  background: #6B1028;
+}
+
+.lab-badge.lab-agd {
+  background: #1b4f72;
+}
+
+.lab-badge.lab-mixto {
+  background: #6c757d;
+}
+
+.line-value {
+  color: #1a1a1a !important;
+  background: #fff;
+  padding: 0 4px;
+  border-radius: 4px;
+}
+
+@media (max-width: 768px) {
+  .lab-comparacion {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Barras y botones principales en celeste (contraste con fondo bordo) */
+.tabs {
+  background: var(--gpdan-celeste-light);
+  border: 1px solid rgba(59, 168, 208, 0.35);
+}
+
+.tab {
+  background: var(--gpdan-celeste-light);
+  color: #1a4a5c;
+}
+
+.tab:hover {
+  background: #b8e4f2;
+  color: #1a4a5c;
+}
+
+.tab.active {
+  background: linear-gradient(135deg, var(--gpdan-celeste), var(--gpdan-celeste-dark));
+  color: white;
+  box-shadow: 0 4px 15px rgba(59, 168, 208, 0.35);
+}
+
+.btn-primary {
+  background: linear-gradient(135deg, var(--gpdan-celeste), var(--gpdan-celeste-dark));
+  border: none;
+  color: white;
+  box-shadow: 0 4px 15px rgba(59, 168, 208, 0.3);
+}
+
+.btn-primary:hover {
+  background: linear-gradient(135deg, var(--gpdan-celeste-dark), #1f6f8f);
+  transform: translateY(-2px);
+  box-shadow: 0 6px 20px rgba(59, 168, 208, 0.4);
+}
+
+.reportes-actions {
+  background: rgba(59, 168, 208, 0.18);
+  border: 1px solid rgba(59, 168, 208, 0.3);
+}
+
+.reportes-actions .btn {
+  box-shadow: 0 4px 15px rgba(59, 168, 208, 0.3);
+}
+
+.barra-visual .barra-fill,
+.barra-container .barra-fill,
+.barra-fill {
+  background: linear-gradient(90deg, var(--gpdan-celeste), var(--gpdan-celeste-dark));
+  box-shadow: 0 2px 8px rgba(59, 168, 208, 0.3);
+}
+
+.chart-fill {
+  background: linear-gradient(90deg, var(--gpdan-celeste), var(--gpdan-celeste-dark));
+}
+
+/* Estadísticas por Cliente: 4 tarjetas por fila, métricas adentro (incluye Pendientes) */
+.clientes-stats .clientes-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.clientes-stats .cliente-card {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.clientes-stats .cliente-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+@media (max-width: 1200px) {
+  .clientes-stats .clientes-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 700px) {
+  .clientes-stats .clientes-grid {
+    grid-template-columns: 1fr;
   }
 }

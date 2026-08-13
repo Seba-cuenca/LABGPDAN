@@ -52,6 +52,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
   const [autoRepetir, setAutoRepetir] = useState(false);
   const [autoRepetirHabilitado, setAutoRepetirHabilitado] = useState(true); // Si comercial permite auto-repetir
   const [recordatorioTipo, setRecordatorioTipo] = useState('');
+  const [repitiendoUltimo, setRepitiendoUltimo] = useState(false);
 
 
 
@@ -84,7 +85,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
       console.log('🔄 Usando fallback a localStorage');
       const userData = JSON.parse(localStorage.getItem('user')) || {};
       const config = userData.configPedido || {
-        diasLlegadaActivos: ['lunes', 'martes', 'sabado'],
+        diasLlegadaActivos: ['martes', 'miercoles', 'jueves', 'viernes', 'sabado', 'domingo'],
         anticipacionHoras: 24
       };
       console.log('📱 Configuración desde localStorage:', config);
@@ -94,7 +95,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
       // Fallback a localStorage en caso de error
       const userData = JSON.parse(localStorage.getItem('user')) || {};
       return userData.configPedido || {
-        diasLlegadaActivos: ['lunes', 'martes', 'sabado'],
+        diasLlegadaActivos: ['martes', 'miercoles', 'jueves', 'viernes', 'sabado', 'domingo'],
         anticipacionHoras: 24
       };
     }
@@ -105,7 +106,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
     const userData = JSON.parse(localStorage.getItem('user')) || {};
     // Default seguro: Lunes a Viernes si no hay configuración
     return userData.configPedido || {
-      diasLlegadaActivos: ['lunes', 'martes', 'miercoles', 'jueves', 'viernes'],
+      diasLlegadaActivos: ['martes', 'miercoles', 'jueves', 'viernes', 'sabado', 'domingo'],
       anticipacionHoras: 24
     };
   };
@@ -163,7 +164,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
     // Verificar día permitido
     const diaKey = getDayKey(fechaObj);
     // Default seguro: Lunes a Viernes si no hay configuración explícita
-    const diasPermitidos = config.diasLlegadaActivos || ['lunes', 'martes', 'miercoles', 'jueves', 'viernes'];
+    const diasPermitidos = config.diasLlegadaActivos || ['martes', 'miercoles', 'jueves', 'viernes', 'sabado', 'domingo'];
 
     console.log(`Validando fecha: ${fecha} (${diaKey})`, {
       diasPermitidos,
@@ -354,6 +355,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
         cantidad: '',
         tipoDosis: ''
       });
+      setRepitiendoUltimo(false);
       setShowForm(false);
     } catch (error) {
       console.error('Error al crear pedido:', error);
@@ -376,16 +378,76 @@ const ClienteDashboard = ({ user, onLogout }) => {
     // Guardar preferencia en el servidor
     try {
       const cfg = await getUserConfig();
+      const ultima = obtenerUltimoPedido();
       const nuevaCfg = {
         ...cfg,
         autoRepetir: nuevoEstado
       };
+      if (nuevoEstado && ultima?.items?.length) {
+        const fecha = ultima.fechaLlegadaDeseada || '';
+        const fechaObj = fecha
+          ? new Date(typeof fecha === 'string' && !fecha.includes('T') ? fecha + 'T00:00:00' : fecha)
+          : null;
+        nuevaCfg.plantilla = {
+          items: ultima.items,
+          observaciones: ultima.observaciones || 'Auto-repetición del último pedido',
+          fechaLlegadaDeseada: fecha,
+          diaLlegada: fechaObj && !Number.isNaN(fechaObj.getTime()) ? getDayKey(fechaObj) : (cfg.plantilla?.diaLlegada || null)
+        };
+      }
       await userService.updateUser(user.id, { configPedido: nuevaCfg });
       const uLocal = JSON.parse(localStorage.getItem('user')) || {};
       localStorage.setItem('user', JSON.stringify({ ...uLocal, configPedido: nuevaCfg }));
+      if (nuevoEstado) {
+        setMessage('Auto-repetición ON. Usá "Repetir último pedido", elegí la fecha y confirmá. No se genera solo.');
+      }
     } catch (error) {
       console.error('Error guardando preferencia de auto-repetición:', error);
     }
+  };
+
+  const obtenerUltimoPedido = () => {
+    const validos = (pedidos || []).filter(p => p && !['anulado', 'cancelado'].includes(p.estado));
+    if (!validos.length) return null;
+    return [...validos].sort((a, b) => {
+      const ta = new Date(a.createdAt || a.fechaPedido || 0).getTime();
+      const tb = new Date(b.createdAt || b.fechaPedido || 0).getTime();
+      return tb - ta;
+    })[0];
+  };
+
+  const repetirUltimoPedido = () => {
+    const ultimo = obtenerUltimoPedido();
+    if (!ultimo) {
+      setMessage('No hay un pedido anterior para repetir.');
+      return;
+    }
+    const items = (ultimo.items || [])
+      .filter((item) => razasPermitidas.includes(String(item.raza || '').toLowerCase()))
+      .map((item, idx) => ({
+        id: Date.now() + idx,
+        raza: item.raza,
+        cantidad: parseInt(item.cantidad, 10) || 0,
+        tipoDosis: item.tipoDosis || 'tradicional',
+        agd: !!item.agd
+      }));
+    const omitidos = (ultimo.items || []).length - items.length;
+    if (!items.length) {
+      setMessage('El último pedido no tiene ítems permitidos para copiar (revisá las razas habilitadas).');
+      return;
+    }
+    setNewPedido({
+      fechaLlegadaDeseada: '',
+      observaciones: 'Repetición del último pedido',
+      items
+    });
+    setRepitiendoUltimo(true);
+    setShowForm(true);
+    setMessage(
+      omitidos > 0
+        ? `Se copió el último pedido. Se omitieron ${omitidos} ítem(s) de razas no habilitadas. Elegí la fecha de llegada, revisá cantidades y confirmá.`
+        : 'Se copió raza y dosis del último pedido. Elegí la fecha de llegada y, si hace falta, cambiá cantidades u observaciones. Después confirmá.'
+    );
   };
 
   const fetchPedidos = async () => {
@@ -457,77 +519,6 @@ const ClienteDashboard = ({ user, onLogout }) => {
     } catch (error) {
       console.error('Error al configurar notificaciones:', error);
       setMessage('Error al configurar notificaciones');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  // Función para confirmar todos los pedidos del día de una vez
-  const confirmarTodosPedidosDia = async () => {
-    try {
-      setLoading(true);
-
-      // Filtrar pedidos que están en viaje y requieren confirmación
-      const pedidosPendientes = pedidos.filter(p =>
-        (p.estado === 'en_viaje' || p.estado === 'entregado') &&
-        !p.pedidoCerrado &&
-        p.requiereConfirmacion
-      );
-
-      if (pedidosPendientes.length === 0) {
-        setMessage('No hay pedidos pendientes de confirmación');
-        return;
-      }
-
-      // Confirmar acción
-      const confirmar = window.confirm(
-        `¿Está seguro de que desea confirmar la recepción de ${pedidosPendientes.length} pedidos del día?`
-      );
-
-      if (!confirmar) return;
-
-      // Confirmar cada pedido
-      let confirmados = 0;
-      let errores = 0;
-
-      for (const pedido of pedidosPendientes) {
-        try {
-          // Actualizar el pedido con la confirmación de recepción
-          const updates = {
-            estado: 'recibido',
-            fechaRecepcion: new Date(),
-            observacionesRecepcion: 'Confirmación masiva del día',
-            tieneQuejas: false,
-            pedidoCerrado: true
-          };
-
-          await pedidoService.updatePedido(pedido.id, updates);
-
-          // Notificar al laboratorio
-          await notificationService.enviarNotificacion(
-            'laboratorio',
-            'Pedido Confirmado',
-            `El cliente ${user.username} ha confirmado la recepción del pedido ${pedido.numeroPedido}.`,
-            'pedido_confirmado'
-          );
-
-          confirmados++;
-        } catch (error) {
-          console.error(`Error confirmando pedido ${pedido.numeroPedido}:`, error);
-          errores++;
-        }
-      }
-
-      // Actualizar lista de pedidos
-      await fetchPedidos();
-
-      setMessage(
-        `Confirmación completada: ${confirmados} pedidos confirmados${errores > 0 ? `, ${errores} errores` : ''}`
-      );
-
-    } catch (error) {
-      setMessage('Error al confirmar pedidos: ' + error.message);
-      console.error('Error confirmando pedidos:', error);
     } finally {
       setLoading(false);
     }
@@ -800,6 +791,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
               onClick={() => {
                 const newShowForm = !showForm;
                 setShowForm(newShowForm);
+                setRepitiendoUltimo(false);
                 if (newShowForm) {
                   getUserConfig(); // Actualizar configuración al abrir el formulario
                 }
@@ -812,24 +804,27 @@ const ClienteDashboard = ({ user, onLogout }) => {
               className={autoRepetir ? 'btn btn-success' : 'btn btn-secondary'}
               onClick={toggleAutoRepetir}
               style={{
-                marginBottom: '1rem',
+                marginBottom: '0.5rem',
                 opacity: autoRepetirHabilitado ? 1 : 0.6,
                 cursor: autoRepetirHabilitado ? 'pointer' : 'not-allowed'
               }}
               disabled={!autoRepetirHabilitado}
-              title={!autoRepetirHabilitado ? 'Deshabilitado por el área comercial' : ''}
+              title={!autoRepetirHabilitado ? 'Deshabilitado por el área comercial' : 'Habilita el botón para copiar el último pedido. Siempre hay que elegir fecha y confirmar.'}
             >
-              {autoRepetir ? '🟢 Auto-repetición ON' : '⚪ Auto-repetición OFF'}
-              {!autoRepetirHabilitado && ' 🔒'}
+              {autoRepetir ? 'Auto-repetición ON' : 'Auto-repetición OFF'}
+              {!autoRepetirHabilitado && ' (bloqueada)'}
             </button>
             <button
-              className="btn btn-success"
-              onClick={confirmarTodosPedidosDia}
-              disabled={loading}
-              style={{ marginBottom: '1rem', width: '100%' }}
+              className="btn btn-primary"
+              onClick={repetirUltimoPedido}
+              style={{ marginBottom: '0.4rem', width: '100%' }}
+              title="Copia raza y dosis del último pedido. Después tenés que elegir la fecha y confirmar."
             >
-              ✅ Confirmar Recepción del Día (Todos los Pedidos)
+              Repetir último pedido
             </button>
+            <p style={{ fontSize: '0.8rem', color: '#333', margin: '0 0 1rem 0', lineHeight: 1.4 }}>
+              Copia raza y dosis del último pedido. Después elegí la fecha de llegada y, si hace falta, cambiá cantidades u observaciones.
+            </p>
 
             <div className="stats-grid">
               <div className="stat-card">
@@ -893,11 +888,34 @@ const ClienteDashboard = ({ user, onLogout }) => {
 
             {showForm && (
               <div className="pedido-form">
-                <h3 className="full-width">Nuevo Pedido</h3>
+                <h3 className="full-width">{repitiendoUltimo ? 'Repetir último pedido' : 'Nuevo Pedido'}</h3>
+
+                {repitiendoUltimo && (
+                  <div
+                    className="full-width"
+                    style={{
+                      background: '#e8f6fb',
+                      border: '2px solid #3BA8D0',
+                      borderRadius: '8px',
+                      padding: '0.9rem 1rem',
+                      marginBottom: '1rem',
+                      color: '#1a4a5c'
+                    }}
+                  >
+                    <strong>Antes de confirmar, completá estos datos:</strong>
+                    <ol style={{ margin: '0.5rem 0 0 1.1rem', padding: 0, lineHeight: 1.5 }}>
+                      <li>Elegí la <strong>fecha de llegada</strong> (solo días habilitados y con la anticipación mínima).</li>
+                      <li>Revisá raza, cantidad de dosis y tipo. Cambiá lo que haga falta.</li>
+                      <li>Agregá observaciones si las necesitás y tocá <strong>Crear Pedido</strong>.</li>
+                    </ol>
+                  </div>
+                )}
 
                 {/* InformaciÃƒ³n general del pedido */}
                 <div className="form-group">
-                  <label>Fecha de Entrega:</label>
+                  <label>
+                    Fecha de Entrega {repitiendoUltimo ? '(elegí una fecha — obligatorio)' : ''}:
+                  </label>
                   <input
                     type="date"
                     value={newPedido.fechaLlegadaDeseada}
@@ -921,9 +939,14 @@ const ClienteDashboard = ({ user, onLogout }) => {
                     }}
                     required
                     min={new Date().toISOString().split('T')[0]}
+                    style={repitiendoUltimo && !newPedido.fechaLlegadaDeseada ? {
+                      border: '2px solid #3BA8D0',
+                      boxShadow: '0 0 0 3px rgba(59, 168, 208, 0.25)'
+                    } : undefined}
                   />
                   <small style={{ color: '#666' }}>
-                    Dias habilitados: {(getUserConfigSync().diasLlegadaActivos || []).join(', ')}. Anticipacion minima: {getUserConfigSync().anticipacionHoras} hs.
+                    Días habilitados: {(getUserConfigSync().diasLlegadaActivos || []).join(', ')}. Anticipación mínima: {getUserConfigSync().anticipacionHoras} hs.
+                    {repitiendoUltimo ? ' Tenés que elegir la fecha; no se confirma solo.' : ''}
                   </small>
 
                   {/* Mostrar horarios límite si están configurados */}
@@ -1085,6 +1108,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
                     className="btn btn-secondary btn-xs"
                     onClick={() => {
                       setShowForm(false);
+                      setRepitiendoUltimo(false);
                       setNewPedido({
                         fechaLlegadaDeseada: '',
                         observaciones: '',
@@ -1186,27 +1210,6 @@ const ClienteDashboard = ({ user, onLogout }) => {
                         )}
                       </div>
 
-                      {/* Mostrar recordatorios de confirmaciÃƒ³n */}
-                      {pedido.requiereConfirmacion && !pedido.pedidoCerrado && (
-                        <div className="detail-item full-width recordatorio-confirmacion">
-                          <div className="alerta-confirmacion">
-                            <span className="icono-alerta">Ã¢Å¡ Ã¯¸</span>
-                            <div className="mensaje-alerta">
-                              <strong>⚠️ Confirmación Pendiente</strong>
-                              <p>Por favor confirme si ya recibiÃƒ³ este pedido.
-                                {pedido.recordatoriosEnviados?.length > 0 &&
-                                  ` (${pedido.recordatoriosEnviados.length} recordatorio${pedido.recordatoriosEnviados.length > 1 ? 's' : ''} enviado${pedido.recordatoriosEnviados.length > 1 ? 's' : ''})`}
-                              </p>
-                              {pedido.recordatoriosEnviados?.includes('5dias') && (
-                                <p style={{ color: '#d32f2f', fontWeight: 'bold' }}>
-                                  Ã¢° Este pedido se cerrarÃƒ¡ automÃƒ¡ticamente en 2 dÃƒ­as si no se confirma
-                                </p>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                      )}
-
                       <div className="pedido-actions">
                         <button
                           className="btn btn-info btn-sm"
@@ -1242,7 +1245,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
                             </span>
                             {pedido.fechaRecepcion && (
                               <small style={{ display: 'block', color: '#666', marginTop: '0.25rem' }}>
-                                Confirmado el {formatDate(pedido.fechaRecepcion)}
+                                Recibido el {formatDate(pedido.fechaRecepcion)}
                               </small>
                             )}
                             {pedido.fechaCierreAutomatico && (
@@ -1614,7 +1617,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
         </footer>
 
         {/* Manual de usuario */}
-        <ManualUsuario rol="cliente" />
+        <ManualUsuario rol="cliente" pantalla="principal" />
       </div>
     </>
   );

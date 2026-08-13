@@ -8,6 +8,65 @@ import { offlineService } from '../services/offlineService';
 import { emailService } from '../services/emailService';
 import ConnectivityStatus from './ConnectivityStatus';
 import SyncNotification from './SyncNotification';
+import ManualUsuario from './ManualUsuario';
+
+const getPedidoItems = (pedido) => {
+  if (pedido?.items && pedido.items.length > 0) {
+    return pedido.items.map(item => ({
+      raza: String(item.raza || pedido.raza || 'N/A').toLowerCase(),
+      cantidad: parseInt(item.cantidad, 10) || 0,
+      tipoDosis: item.tipoDosis || pedido.tipoDosis || 'tradicional',
+      agd: !!item.agd
+    }));
+  }
+  return [{
+    raza: String(pedido?.raza || 'N/A').toLowerCase(),
+    cantidad: parseInt(pedido?.cantidad, 10) || 0,
+    tipoDosis: pedido?.tipoDosis || 'tradicional',
+    agd: !!pedido?.agd
+  }];
+};
+
+const tipoDosisNorm = (tipo) =>
+  String(tipo || '').toLowerCase().includes('pos') ? 'postcervical' : 'tradicional';
+
+const crearResumenLab = () => ({
+  pedidos: 0,
+  dosis: 0,
+  razas: { yorkshire: 0, duroc: 0, landrace: 0, hybrid: 0 },
+  tipos: { postcervical: 0, tradicional: 0 }
+});
+
+const acumularItemsEnResumen = (resumen, items) => {
+  if (!items.length) return;
+  resumen.pedidos += 1;
+  items.forEach(item => {
+    resumen.dosis += item.cantidad;
+    if (resumen.razas[item.raza] === undefined) resumen.razas[item.raza] = 0;
+    resumen.razas[item.raza] += item.cantidad;
+    resumen.tipos[tipoDosisNorm(item.tipoDosis)] += item.cantidad;
+  });
+};
+
+const resumirPorLaboratorio = (pedidos) => {
+  const gpdan = crearResumenLab();
+  const agd = crearResumenLab();
+  (pedidos || []).forEach(pedido => {
+    const items = getPedidoItems(pedido);
+    acumularItemsEnResumen(gpdan, items.filter(item => !item.agd));
+    acumularItemsEnResumen(agd, items.filter(item => item.agd));
+  });
+  return { gpdan, agd };
+};
+
+const etiquetaLabPedido = (pedido) => {
+  const items = getPedidoItems(pedido);
+  const hasAgd = items.some(item => item.agd);
+  const hasGpdan = items.some(item => !item.agd);
+  if (hasAgd && hasGpdan) return 'MIXTO';
+  if (hasAgd) return 'AGD';
+  return 'GPDAN';
+};
 
 const LaboratorioDashboard = ({ user, onLogout }) => {
   const [pedidos, setPedidos] = useState([]);
@@ -24,13 +83,15 @@ const LaboratorioDashboard = ({ user, onLogout }) => {
     fechaFin: '',
     cliente: '',
     raza: '',
-    estado: ''
+    estado: '',
+    laboratorio: 'todos'
   });
   const [tipoGrafico, setTipoGrafico] = useState('cantidad-por-cliente');
   const [periodoGrafico, setPeriodoGrafico] = useState('mes');
   const [clientes, setClientes] = useState([]);
   const [clientesEliminados, setClientesEliminados] = useState([]);
   const [mostrarEliminados, setMostrarEliminados] = useState(false);
+  const [busquedaCliente, setBusquedaCliente] = useState('');
   const [showClienteForm, setShowClienteForm] = useState(false);
   const [clienteEditando, setClienteEditando] = useState(null);
   const [nuevoCliente, setNuevoCliente] = useState({
@@ -77,7 +138,8 @@ const LaboratorioDashboard = ({ user, onLogout }) => {
     filtroFecha: '',
     filtroCliente: '',
     filtroRaza: '',
-    filtroEstado: ''
+    filtroEstado: '',
+    filtroLaboratorio: ''
   });
   const [datosGrafico, setDatosGrafico] = useState(null);
   const [animales, setAnimales] = useState([]);
@@ -220,16 +282,6 @@ const LaboratorioDashboard = ({ user, onLogout }) => {
     };
   }, []);
 
-  // Ejecutar auto-generación de pedidos por plantilla al montar y cada 3 horas
-  useEffect(() => {
-    generarPedidosAuto();
-    const intervaloAuto = setInterval(() => {
-      generarPedidosAuto();
-    }, 3 * 60 * 60 * 1000);
-
-    return () => clearInterval(intervaloAuto);
-  }, []);
-
   // Restaurar listeners de Firebase (admin/lab ve todos los pedidos)
   const setupFirebaseListeners = async () => {
     // Cargar usuarios para filtrar por clientes activos
@@ -240,7 +292,9 @@ const LaboratorioDashboard = ({ user, onLogout }) => {
     const unsubscribe = pedidoService.onPedidosChange(
       (pedidosActualizados) => {
         // Filtrar: NO mostrar pedidos recibidos ni de clientes eliminados/inactivos
-        const pedidosFiltrados = pedidosActualizados.filter(p => p.estado !== 'recibido');
+        const pedidosFiltrados = pedidosActualizados.filter(p =>
+          p.estado !== 'recibido' && p.pedidoCerrado !== true
+        );
 
         setPedidos(pedidosFiltrados);
         setMessage(''); // Limpiar mensajes de error
@@ -272,98 +326,8 @@ const LaboratorioDashboard = ({ user, onLogout }) => {
     );
   }
 
-  // Generador de pedidos automÃƒ¡ticos (respeta dÃƒ­a de llegada de plantilla)
-  const generarPedidosAuto = async () => {
-    try {
-      const usuarios = await userService.getUsers();
-      if (!Array.isArray(usuarios)) return;
-
-      const ahora = new Date();
-      const dias = ['domingo', 'lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado'];
-
-      const parseHoraFromPlantilla = (fechaStr) => {
-        try {
-          if (!fechaStr) return { h: 9, m: 0 };
-          const d = new Date(fechaStr);
-          if (!isNaN(d.getTime())) {
-            return { h: d.getHours(), m: d.getMinutes() };
-          }
-        } catch { }
-        return { h: 9, m: 0 };
-      };
-
-      const nextDateForDay = (diaKey, hora) => {
-        const targetIdx = dias.indexOf(diaKey);
-        if (targetIdx === -1) return null;
-        const d = new Date();
-        const todayIdx = d.getDay();
-        let addDays = (targetIdx - todayIdx + 7) % 7;
-        const candidate = new Date(d.getFullYear(), d.getMonth(), d.getDate() + addDays, hora.h, hora.m, 0, 0);
-        if (candidate.getTime() <= d.getTime()) {
-          addDays = (addDays === 0 ? 7 : addDays);
-          return new Date(d.getFullYear(), d.getMonth(), d.getDate() + addDays, hora.h, hora.m, 0, 0);
-        }
-        return candidate;
-      };
-
-      for (const u of usuarios) {
-        if (u.role !== 'cliente') continue;
-        if (u.bloqueado === true || u.activo === false) continue;
-        const cfg = u.configPedido || {};
-        if (!cfg.autoRepetir || !cfg.plantilla || !Array.isArray(cfg.plantilla.items) || cfg.plantilla.items.length === 0) continue;
-
-        const diaLlegada = cfg.plantilla.diaLlegada;
-        if (!diaLlegada) continue;
-        if (Array.isArray(cfg.diasLlegadaActivos) && !cfg.diasLlegadaActivos.includes(diaLlegada)) continue;
-
-        // Evitar duplicación semanal (6 dÃƒ­as de margen)
-        if (cfg.ultimaAutoRepeticion) {
-          const ultima = new Date(cfg.ultimaAutoRepeticion);
-          const ms6d = 6 * 24 * 60 * 60 * 1000;
-          if (!isNaN(ultima.getTime()) && (ahora.getTime() - ultima.getTime()) < ms6d) {
-            continue;
-          }
-        }
-
-        const hora = parseHoraFromPlantilla(cfg.plantilla.fechaLlegadaDeseada);
-        const fechaLlegada = nextDateForDay(diaLlegada, hora);
-        if (!fechaLlegada) continue;
-
-        // Validar anticipación
-        const anticipacion = typeof cfg.anticipacionHoras === 'number' ? cfg.anticipacionHoras : 24;
-        const diffHoras = (fechaLlegada.getTime() - ahora.getTime()) / (1000 * 60 * 60);
-        if (diffHoras < anticipacion) continue;
-
-        // Crear pedido basado en plantilla
-        const pedidoData = {
-          clienteId: u.id,
-          items: cfg.plantilla.items,
-          observaciones: cfg.plantilla.observaciones || 'Auto-repetición',
-          fechaLlegadaDeseada: fechaLlegada,
-          createdAt: new Date(),
-          estado: 'pendiente'
-        };
-
-        try {
-          const creado = await pedidoService.createPedido(pedidoData);
-          if (creado && creado.id) {
-            try {
-              await pedidoService.cambiarEstado(creado.id, 'en_proceso', 'Pedido auto-repetido: pasa a en_proceso', user.id);
-            } catch (e) {
-              console.warn('No se pudo cambiar a en_proceso automáticamente:', e?.message);
-            }
-            // Actualizar marca de Ãƒºltima auto-repetición
-            const nuevaCfg = { ...cfg, ultimaAutoRepeticion: new Date().toISOString() };
-            await userService.updateUser(u.id, { configPedido: nuevaCfg });
-          }
-        } catch (e) {
-          console.error('Error generando pedido auto para', u.username, e);
-        }
-      }
-    } catch (error) {
-      console.error('Error en generador de auto-repetición:', error);
-    }
-  };
+  // La auto-repetición la confirma el cliente (botón "Repetir último pedido" + fecha).
+  // No se generan pedidos solos al abrir el laboratorio.
 
   const fetchReportes = async () => {
     try {
@@ -376,6 +340,38 @@ const LaboratorioDashboard = ({ user, onLogout }) => {
       const usuarios = Array.isArray(usersData) ? usersData : [];
 
       // Generar estadÃƒ­sticas bÃƒ¡sicas
+      const porLaboratorio = resumirPorLaboratorio(pedidos);
+      const estadisticasCliente = {};
+      pedidos.forEach(pedido => {
+        const clienteId = pedido.clienteId || pedido.clienteInfo?.username || 'sin-cliente';
+        const nombre = pedido.clienteInfo?.empresa || pedido.cliente?.empresa || pedido.clienteInfo?.username || 'Cliente';
+        if (!estadisticasCliente[clienteId]) {
+          estadisticasCliente[clienteId] = {
+            nombre,
+            totalPedidos: 0,
+            totalDosis: 0,
+            dosisGpdan: 0,
+            dosisAgd: 0,
+            pedidosPendientes: 0,
+            pedidosCompletados: 0
+          };
+        }
+        const items = getPedidoItems(pedido);
+        const dosis = items.reduce((sum, item) => sum + item.cantidad, 0);
+        estadisticasCliente[clienteId].totalPedidos += 1;
+        estadisticasCliente[clienteId].totalDosis += dosis;
+        items.forEach(item => {
+          if (item.agd) estadisticasCliente[clienteId].dosisAgd += item.cantidad;
+          else estadisticasCliente[clienteId].dosisGpdan += item.cantidad;
+        });
+        if (['registrado', 'pendiente', 'en_proceso', 'listo'].includes(pedido.estado)) {
+          estadisticasCliente[clienteId].pedidosPendientes += 1;
+        }
+        if (['entregado', 'recibido', 'en_viaje', 'enviado'].includes(pedido.estado) || pedido.pedidoCerrado) {
+          estadisticasCliente[clienteId].pedidosCompletados += 1;
+        }
+      });
+
       const reportesData = {
         resumen: {
           totalPedidos: pedidos.length,
@@ -385,64 +381,35 @@ const LaboratorioDashboard = ({ user, onLogout }) => {
             const ahora = new Date();
             return fecha.getMonth() === ahora.getMonth() && fecha.getFullYear() === ahora.getFullYear();
           }).length,
-          totalDosis: pedidos.reduce((acc, p) => {
-            if (p.items && p.items.length > 0) {
-              return acc + p.items.reduce((itemSum, item) => itemSum + (parseInt(item.cantidad) || 0), 0);
-            }
-            return acc + (parseInt(p.cantidad) || 0);
-          }, 0),
+          totalDosis: porLaboratorio.gpdan.dosis + porLaboratorio.agd.dosis,
           tiempoPromedioEntrega: 2.5
         },
+        porLaboratorio,
         estadisticasEstado: {
           registrado: pedidos.filter(p => ['registrado', 'pendiente', 'en_proceso', 'listo'].includes(p.estado)).length,
           en_viaje: pedidos.filter(p => ['en_viaje', 'enviado', 'entregado'].includes(p.estado)).length
         },
         estadisticasRaza: {
-          yorkshire: pedidos.filter(p => {
-            if (p.items && p.items.length > 0) {
-              return p.items.some(item => item.raza === 'yorkshire');
-            }
-            return p.raza === 'yorkshire';
-          }).length,
-          duroc: pedidos.filter(p => {
-            if (p.items && p.items.length > 0) {
-              return p.items.some(item => item.raza === 'duroc');
-            }
-            return p.raza === 'duroc';
-          }).length,
-          landrace: pedidos.filter(p => {
-            if (p.items && p.items.length > 0) {
-              return p.items.some(item => item.raza === 'landrace');
-            }
-            return p.raza === 'landrace';
-          }).length
+          yorkshire: porLaboratorio.gpdan.razas.yorkshire + porLaboratorio.agd.razas.yorkshire,
+          duroc: porLaboratorio.gpdan.razas.duroc + porLaboratorio.agd.razas.duroc,
+          landrace: porLaboratorio.gpdan.razas.landrace + porLaboratorio.agd.razas.landrace
         },
         estadisticasTipoDosis: {
-          postcervical: pedidos.filter(p => {
-            if (p.items && p.items.length > 0) {
-              return p.items.some(item => item.tipoDosis === 'postcervical');
-            }
-            return p.tipoDosis === 'postcervical';
-          }).length,
-          tradicional: pedidos.filter(p => {
-            if (p.items && p.items.length > 0) {
-              return p.items.some(item => item.tipoDosis === 'tradicional');
-            }
-            return p.tipoDosis === 'tradicional';
-          }).length
+          postcervical: porLaboratorio.gpdan.tipos.postcervical + porLaboratorio.agd.tipos.postcervical,
+          tradicional: porLaboratorio.gpdan.tipos.tradicional + porLaboratorio.agd.tipos.tradicional
         },
-        estadisticasCliente: {},
+        estadisticasCliente,
         pedidosPorMes: {
           labels: ['Nov 24', 'Dic 24', 'Ene 25'],
           data: [0, 0, pedidos.length]
         },
         pedidosRecientes: pedidos.slice(0, 10).map(pedido => {
-          // Enriquecer con información del cliente si no estÃƒ¡ presente
           if (!pedido.clienteInfo?.empresa && !pedido.cliente?.empresa && pedido.clienteId) {
             const cliente = usuarios.find(u => u.id === pedido.clienteId);
             if (cliente) {
               return {
                 ...pedido,
+                lab: etiquetaLabPedido(pedido),
                 clienteInfo: {
                   ...pedido.clienteInfo,
                   empresa: cliente.razonSocial || cliente.nombreFantasia || cliente.username,
@@ -452,7 +419,7 @@ const LaboratorioDashboard = ({ user, onLogout }) => {
               };
             }
           }
-          return pedido;
+          return { ...pedido, lab: etiquetaLabPedido(pedido) };
         })
       };
 
@@ -462,6 +429,7 @@ const LaboratorioDashboard = ({ user, onLogout }) => {
       // Establecer datos vacÃƒ­os para evitar errores
       setReportes({
         resumen: { totalPedidos: 0, pedidosEsteMes: 0, totalDosis: 0, tiempoPromedioEntrega: 0 },
+        porLaboratorio: { gpdan: crearResumenLab(), agd: crearResumenLab() },
         estadisticasEstado: { registrado: 0, en_viaje: 0 },
         estadisticasRaza: { yorkshire: 0, duroc: 0, landrace: 0 },
         estadisticasTipoDosis: { postcervical: 0, tradicional: 0 },
@@ -483,12 +451,8 @@ const LaboratorioDashboard = ({ user, onLogout }) => {
       const usuarios = Array.isArray(usersData) ? usersData : [];
 
       const analisisData = {
-        datos: pedidos.map(p => ({
-          id: p.id,
-          numeroPedido: p.numeroPedido || 'N/A',
-          fecha: p.createdAt,
-          cliente: p.clienteId,
-          clienteEmpresa: (() => {
+        datos: pedidos.flatMap(p => {
+          const clienteEmpresa = (() => {
             let empresa = p.clienteInfo?.empresa || p.cliente?.empresa;
             if (!empresa && p.clienteId) {
               const cliente = usuarios.find(u => u.id === p.clienteId);
@@ -497,13 +461,21 @@ const LaboratorioDashboard = ({ user, onLogout }) => {
               }
             }
             return empresa || 'Cliente';
-          })(),
-          raza: p.raza || 'N/A',
-          cantidad: p.cantidad || 0,
-          tipoDosis: p.tipoDosis || 'N/A',
-          estado: p.estado || 'pendiente',
-          tiempoProceso: p.estado === 'entregado' ? 2 : null
-        })),
+          })();
+          return getPedidoItems(p).map(item => ({
+            id: p.id || p._id,
+            numeroPedido: p.numeroPedido || 'N/A',
+            fecha: p.createdAt || p.fechaPedido,
+            cliente: p.clienteId,
+            clienteEmpresa,
+            raza: item.raza,
+            cantidad: item.cantidad,
+            tipoDosis: item.tipoDosis,
+            estado: p.estado || 'pendiente',
+            laboratorio: item.agd ? 'AGD' : 'GPDAN',
+            tiempoProceso: p.estado === 'entregado' || p.estado === 'recibido' ? 2 : null
+          }));
+        }),
         filtros: {
           clientes: usuarios.filter(u => u.role === 'cliente').map(u => ({
             id: u.id,
@@ -511,7 +483,8 @@ const LaboratorioDashboard = ({ user, onLogout }) => {
             empresa: u.empresa || u.razonSocial || u.nombreFantasia
           })),
           razas: ['yorkshire', 'duroc', 'landrace', 'hybrid'],
-          estados: ['pendiente', 'en_proceso', 'listo', 'enviado', 'entregado', 'recibido']
+          estados: ['pendiente', 'en_proceso', 'listo', 'enviado', 'entregado', 'recibido', 'registrado', 'en_viaje'],
+          laboratorios: ['todos', 'GPDAN', 'AGD']
         }
       };
 
@@ -524,7 +497,8 @@ const LaboratorioDashboard = ({ user, onLogout }) => {
         filtros: {
           clientes: [],
           razas: ['yorkshire', 'duroc', 'landrace', 'hybrid'],
-          estados: ['pendiente', 'en_proceso', 'listo', 'enviado', 'entregado', 'recibido']
+          estados: ['pendiente', 'en_proceso', 'listo', 'enviado', 'entregado', 'recibido', 'registrado', 'en_viaje'],
+          laboratorios: ['todos', 'GPDAN', 'AGD']
         }
       });
     }
@@ -584,6 +558,8 @@ const LaboratorioDashboard = ({ user, onLogout }) => {
       fechaFin: '',
       cliente: '',
       raza: '',
+      estado: '',
+      laboratorio: 'todos'
     });
     setTimeout(() => fetchAnalisis(), 100);
   };
@@ -608,24 +584,24 @@ const LaboratorioDashboard = ({ user, onLogout }) => {
   };
 
   const eliminarClientePermanentemente = async (cliente) => {
-    if (!window.confirm(`⚠️ Ã¯¸ ¿Eliminar PERMANENTEMENTE a "${cliente.razonSocial}"?Esta acción NO se puede deshacer.Se borrarÃƒ¡n todos sus datos del sistema.`)) {
+    if (!window.confirm(`¿Eliminar PERMANENTEMENTE a "${cliente.razonSocial}"?\n\nEsta acción NO se puede deshacer.`)) {
       return;
     }
 
     const motivo = prompt('Ingrese el motivo de la eliminación permanente:');
     if (!motivo) {
-      setMessage('Ã¢Å’ Debe especificar un motivo');
+      setMessage('Debe especificar un motivo');
       return;
     }
 
     setLoading(true);
     try {
       await userService.deleteUserPermanently(cliente.id);
-      setMessage(`Ã¢Å“... Cliente "${cliente.razonSocial}" eliminado permanentemente del sistema`);
+      setMessage(`Cliente "${cliente.razonSocial}" eliminado permanentemente del sistema`);
       fetchClientes();
     } catch (error) {
       console.error('Error al eliminar permanentemente:', error);
-      setMessage(`Ã¢Å’ Error: ${error.message}`);
+      setMessage(`Error: ${error.message}`);
     } finally {
       setLoading(false);
       setTimeout(() => setMessage(''), 3000);
@@ -643,12 +619,25 @@ const LaboratorioDashboard = ({ user, onLogout }) => {
 
       await userService.createUser({
         ...nuevoCliente,
+        empresa: nuevoCliente.razonSocial?.trim() || nuevoCliente.nombreFantasia?.trim() || username,
         username: username,
+        password: password,
         role: 'cliente',
         activo: true,
+        bloqueado: false,
         credencialesGeneradas: {
           usuario: username,
           password: password
+        },
+        configPedido: {
+          autoRepetir: false,
+          autoRepeticionHabilitada: true,
+          anticipacionHoras: 24,
+          anticipacionPorDia: {
+            lunes: 24, martes: 24, miercoles: 24, jueves: 24, viernes: 24, sabado: 24, domingo: 24
+          },
+          diasLlegadaActivos: ['martes', 'miercoles', 'jueves', 'viernes', 'sabado', 'domingo'],
+          razasPermitidas: ['yorkshire', 'duroc', 'landrace']
         }
       });
 
@@ -681,15 +670,11 @@ const LaboratorioDashboard = ({ user, onLogout }) => {
 
   const toggleClienteActivo = async (clienteId, activo) => {
     try {
-      const token = localStorage.getItem('token');
-      await axios.put(`/api/clientes/${clienteId}/toggle`, { activo }, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
-
+      await userService.updateUser(clienteId, { activo });
       setMessage(`Cliente ${activo ? 'activado' : 'desactivado'} exitosamente`);
       fetchClientes();
     } catch (error) {
-      setMessage('Error al actualizar cliente');
+      setMessage('Error al actualizar cliente: ' + (error.message || ''));
     }
   };
 
@@ -934,14 +919,15 @@ Email: ${remitente}`;
     return pedidosFiltrados;
   };
 
-  const generarGuiaPedidosDia = async () => {
+  const generarGuiaPedidosDia = async (laboratorio = 'GPDAN') => {
     try {
-      console.log('🚀 Iniciando generación de guía de pedidos...');
+      console.log(`🚀 Iniciando generación de guía de pedidos ${laboratorio}...`);
       setLoading(true);
 
       console.log('📊 Estado actual:', {
         pedidos: pedidos?.length,
         filtroFechaGuia,
+        laboratorio,
         generateGuiaPedidosDia: typeof generateGuiaPedidosDia
       });
 
@@ -961,7 +947,20 @@ Email: ${remitente}`;
         return;
       }
 
-      console.log(`✅ ${pedidosFiltrados.length} pedidos filtrados, generando PDF...`);
+      const quiereAgd = laboratorio === 'AGD';
+      const pedidosDelLab = pedidosFiltrados.filter(pedido => {
+        if (pedido.items && pedido.items.length > 0) {
+          return pedido.items.some(item => !!item.agd === quiereAgd);
+        }
+        return !!pedido.agd === quiereAgd;
+      });
+
+      if (pedidosDelLab.length === 0) {
+        setMessage(`No hay items de ${laboratorio} en el rango de fechas seleccionado`);
+        return;
+      }
+
+      console.log(`✅ ${pedidosDelLab.length} pedidos de ${laboratorio}, generando PDF...`);
 
       // Determinar la fecha para el PDF según el tipo de filtro
       let fechaParaPDF = new Date();
@@ -998,7 +997,7 @@ Email: ${remitente}`;
 
       // Enriquecer pedidos con información del cliente si es necesario
       // Enriquecer pedidos con información del cliente si es necesario
-      const pedidosEnriquecidos = pedidosFiltrados.map(pedido => {
+      const pedidosEnriquecidos = pedidosDelLab.map(pedido => {
         let empresaActual = pedido.clienteInfo?.empresa || pedido.cliente?.empresa || '';
         let provinciaActual = pedido.clienteInfo?.provincia || pedido.cliente?.provincia || '';
 
@@ -1032,15 +1031,13 @@ Email: ${remitente}`;
         return pedido;
       });
 
-      // Generar PDF de la guía de pedidos
-      const pdf = await generateGuiaPedidosDia(pedidosEnriquecidos, fechaParaPDF);
+      const pdf = await generateGuiaPedidosDia(pedidosEnriquecidos, fechaParaPDF, laboratorio);
 
       console.log('💾 Descargando PDF...');
-      // Descargar PDF
-      pdf.save(`GPDAN_Guia_Pedidos_${sufijo}.pdf`);
+      pdf.save(`${laboratorio}_Guia_Pedidos_${sufijo}.pdf`);
 
       console.log('✅ PDF generado exitosamente');
-      setMessage(`Guía de pedidos (${filtroFechaGuia.tipo}) generada y descargada exitosamente`);
+      setMessage(`Guía ${laboratorio} (${filtroFechaGuia.tipo}) generada y descargada exitosamente`);
     } catch (error) {
       console.error('❌ Error completo:', error);
       console.error('Stack trace:', error.stack);
@@ -1055,60 +1052,61 @@ Email: ${remitente}`;
     try {
       setLoading(true);
 
-      // Filtrar pedidos registrados (pendientes de procesar)
-      const pedidosRegistrados = pedidos.filter(p =>
-        p.estado === 'registrado' || p.estado === 'pendiente'
+      const estadosEnLab = ['registrado', 'pendiente', 'en_proceso', 'listo'];
+      const estadosEnViaje = ['en_viaje', 'enviado', 'entregado'];
+      const estadosACerrar = [...estadosEnLab, ...estadosEnViaje];
+
+      const pedidosAProcesar = pedidos.filter(p =>
+        estadosACerrar.includes(p.estado) && p.pedidoCerrado !== true
       );
 
-      if (pedidosRegistrados.length === 0) {
-        setMessage('No hay pedidos pendientes de procesar');
+      if (pedidosAProcesar.length === 0) {
+        setMessage('No hay pedidos pendientes de procesar ni en viaje para cerrar');
         return;
       }
 
-      // Confirmar acción
+      const cantidadEnLab = pedidosAProcesar.filter(p => estadosEnLab.includes(p.estado)).length;
+      const cantidadEnViaje = pedidosAProcesar.filter(p => estadosEnViaje.includes(p.estado)).length;
+
       const confirmar = window.confirm(
-        `¿Está seguro de que desea procesar y enviar ${pedidosRegistrados.length} pedidos del día?\n\nLos pedidos se marcarán como ENTREGADOS y CERRADOS automáticamente.`
+        `¿Cerrar ${pedidosAProcesar.length} pedidos?\n\n` +
+        `• ${cantidadEnLab} en laboratorio (registrados)\n` +
+        `• ${cantidadEnViaje} en viaje / ya salieron del laboratorio\n\n` +
+        `Se marcan como RECIBIDOS y CERRADOS. No se espera confirmación del cliente.`
       );
 
       if (!confirmar) return;
 
-      // Procesar cada pedido
       let procesados = 0;
       let errores = 0;
+      const CHUNK = 25;
 
-      for (const pedido of pedidosRegistrados) {
-        try {
-          // Marcar como entregado y cerrado directamente
-          await pedidoService.updatePedido(pedido.id, {
-            estado: 'entregado',
-            fechaProcesamiento: new Date(),
+      for (let i = 0; i < pedidosAProcesar.length; i += CHUNK) {
+        const chunk = pedidosAProcesar.slice(i, i + CHUNK);
+        const resultados = await Promise.allSettled(chunk.map(pedido =>
+          pedidoService.updatePedido(pedido.id || pedido._id, {
+            estado: 'recibido',
+            fechaProcesamiento: pedido.fechaProcesamiento || new Date(),
             fechaEntrega: new Date(),
+            tiempoSalidaLab: pedido.tiempoSalidaLab || new Date(),
             procesadoPor: user.username,
             procesadoEn: new Date(),
-            pedidoCerrado: true, // Cerrar pedido automáticamente
-            autoEntregado: true  // Flag para indicar entrega automática
-          });
+            pedidoCerrado: true,
+            autoEntregado: true,
+            requiereConfirmacion: false,
+            observacionesRecepcion: 'Cerrado desde laboratorio. El cliente no confirma recepción.'
+          })
+        ));
 
-          // Notificar al cliente
-          await notificationService.enviarNotificacion(
-            pedido.clienteId,
-            'Pedido Entregado',
-            `Su pedido ${pedido.numeroPedido} ha sido procesado y entregado.`,
-            'pedido_entregado'
-          );
-
-          procesados++;
-        } catch (error) {
-          console.error(`Error procesando pedido ${pedido.numeroPedido}:`, error);
-          errores++;
-        }
+        procesados += resultados.filter(r => r.status === 'fulfilled').length;
+        errores += resultados.filter(r => r.status === 'rejected').length;
       }
 
-      // Actualizar lista de pedidos
       await fetchPedidos();
 
       setMessage(
-        `Procesamiento completado: ${procesados} pedidos marcados como entregados${errores > 0 ? `, ${errores} errores` : ''}`
+        `Procesamiento completado: ${procesados} pedidos cerrados` +
+        `${errores > 0 ? `, ${errores} errores` : ''}`
       );
 
     } catch (error) {
@@ -1374,6 +1372,17 @@ Email: ${remitente}`;
       pedidosFiltrados = pedidosFiltrados.filter(p => p.estado === graficoConfig.filtroEstado);
     }
 
+    const itemsDePedido = (pedido) => {
+      const items = getPedidoItems(pedido);
+      if (!graficoConfig.filtroLaboratorio) return items;
+      const quiereAgd = graficoConfig.filtroLaboratorio === 'AGD';
+      return items.filter(item => !!item.agd === quiereAgd);
+    };
+
+    if (graficoConfig.filtroLaboratorio) {
+      pedidosFiltrados = pedidosFiltrados.filter(p => itemsDePedido(p).length > 0);
+    }
+
     let datos = {};
 
     switch (graficoConfig.datos) {
@@ -1387,37 +1396,24 @@ Email: ${remitente}`;
       case 'dosis-por-cliente':
         pedidosFiltrados.forEach(p => {
           const cliente = p.clienteInfo?.empresa || p.cliente?.empresa || 'Cliente';
-          let totalDosis = 0;
-          if (p.items && p.items.length > 0) {
-            totalDosis = p.items.reduce((sum, item) => sum + (parseInt(item.cantidad) || 0), 0);
-          } else {
-            totalDosis = parseInt(p.cantidad) || 0;
-          }
+          const totalDosis = itemsDePedido(p).reduce((sum, item) => sum + item.cantidad, 0);
           datos[cliente] = (datos[cliente] || 0) + totalDosis;
         });
         break;
 
       case 'pedidos-por-raza':
         pedidosFiltrados.forEach(p => {
-          if (p.items && p.items.length > 0) {
-            p.items.forEach(item => {
-              datos[item.raza] = (datos[item.raza] || 0) + 1;
-            });
-          } else {
-            datos[p.raza] = (datos[p.raza] || 0) + 1;
-          }
+          itemsDePedido(p).forEach(item => {
+            datos[item.raza] = (datos[item.raza] || 0) + 1;
+          });
         });
         break;
 
       case 'dosis-por-raza':
         pedidosFiltrados.forEach(p => {
-          if (p.items && p.items.length > 0) {
-            p.items.forEach(item => {
-              datos[item.raza] = (datos[item.raza] || 0) + (parseInt(item.cantidad) || 0);
-            });
-          } else {
-            datos[p.raza] = (datos[p.raza] || 0) + (parseInt(p.cantidad) || 0);
-          }
+          itemsDePedido(p).forEach(item => {
+            datos[item.raza] = (datos[item.raza] || 0) + item.cantidad;
+          });
         });
         break;
 
@@ -1440,13 +1436,37 @@ Email: ${remitente}`;
         pedidosFiltrados.forEach(p => {
           const fecha = new Date(p.fechaPedido || p.createdAt);
           const mes = `${fecha.getMonth() + 1}/${fecha.getFullYear()}`;
-          let totalDosis = 0;
-          if (p.items && p.items.length > 0) {
-            totalDosis = p.items.reduce((sum, item) => sum + (parseInt(item.cantidad) || 0), 0);
-          } else {
-            totalDosis = parseInt(p.cantidad) || 0;
-          }
+          const totalDosis = itemsDePedido(p).reduce((sum, item) => sum + item.cantidad, 0);
           datos[mes] = (datos[mes] || 0) + totalDosis;
+        });
+        break;
+
+      case 'dosis-por-laboratorio':
+        datos.GPDAN = 0;
+        datos.AGD = 0;
+        pedidosFiltrados.forEach(p => {
+          getPedidoItems(p).forEach(item => {
+            datos[item.agd ? 'AGD' : 'GPDAN'] += item.cantidad;
+          });
+        });
+        break;
+
+      case 'pedidos-por-laboratorio':
+        datos.GPDAN = 0;
+        datos.AGD = 0;
+        pedidosFiltrados.forEach(p => {
+          const items = getPedidoItems(p);
+          if (items.some(item => !item.agd)) datos.GPDAN += 1;
+          if (items.some(item => item.agd)) datos.AGD += 1;
+        });
+        break;
+
+      case 'raza-por-laboratorio':
+        pedidosFiltrados.forEach(p => {
+          getPedidoItems(p).forEach(item => {
+            const key = `${item.raza} ${item.agd ? 'AGD' : 'GPDAN'}`;
+            datos[key] = (datos[key] || 0) + item.cantidad;
+          });
         });
         break;
 
@@ -1809,16 +1829,18 @@ Email: ${remitente}`;
 
   const reenviarCredenciales = async (cliente) => {
     try {
-      const token = localStorage.getItem('token');
-      await axios.post('/api/clientes/reenviar-credenciales', {
-        clienteId: cliente._id
-      }, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
-
-      setMessage(`Credenciales reenviadas a ${cliente.email}`);
+      const credenciales = cliente.credencialesGeneradas || {
+        usuario: cliente.username,
+        password: cliente.password || '(solicitar al administrador)'
+      };
+      if (!cliente.email) {
+        setMessage('El cliente no tiene email cargado');
+        return;
+      }
+      emailService.enviarCredenciales(cliente, credenciales);
+      setMessage(`Se abrió el email para reenviar credenciales a ${cliente.email}`);
     } catch (error) {
-      setMessage('Error al reenviar credenciales');
+      setMessage('Error al reenviar credenciales: ' + (error.message || ''));
     }
   };
 
@@ -1826,9 +1848,10 @@ Email: ${remitente}`;
     try {
       // Usar Firebase directamente
       const pedidosData = await pedidoService.getPedidos(user.id, user.role);
-
-      // Asegurar que sea un array
-      setPedidos(Array.isArray(pedidosData) ? pedidosData : []);
+      const activos = (Array.isArray(pedidosData) ? pedidosData : []).filter(p =>
+        p.estado !== 'recibido' && p.pedidoCerrado !== true
+      );
+      setPedidos(activos);
     } catch (error) {
       console.error('Error al cargar pedidos:', error);
       setMessage('Error al cargar pedidos');
@@ -2056,17 +2079,54 @@ Email: ${remitente}`;
     }
 
     if (filtroEstado === 'en_viaje') {
-      return ['en_viaje', 'enviado', 'entregado'].includes(pedido.estado);
+      return ['en_viaje', 'enviado', 'entregado'].includes(pedido.estado) && pedido.pedidoCerrado !== true;
     }
 
     return pedido.estado === filtroEstado;
   });
 
+  const getDatosAnalisisFiltrados = () => {
+    if (!analisisData?.datos) return [];
+    return analisisData.datos.filter(item => {
+      if (filtrosAnalisis.laboratorio && filtrosAnalisis.laboratorio !== 'todos' && item.laboratorio !== filtrosAnalisis.laboratorio) {
+        return false;
+      }
+      if (filtrosAnalisis.cliente && String(item.cliente) !== String(filtrosAnalisis.cliente)) return false;
+      if (filtrosAnalisis.raza && item.raza !== filtrosAnalisis.raza) return false;
+      if (filtrosAnalisis.estado && item.estado !== filtrosAnalisis.estado) return false;
+      if (filtrosAnalisis.fechaInicio) {
+        const fecha = item.fecha ? new Date(item.fecha) : null;
+        if (!fecha || fecha < new Date(`${filtrosAnalisis.fechaInicio}T00:00:00`)) return false;
+      }
+      if (filtrosAnalisis.fechaFin) {
+        const fecha = item.fecha ? new Date(item.fecha) : null;
+        if (!fecha || fecha > new Date(`${filtrosAnalisis.fechaFin}T23:59:59`)) return false;
+      }
+      return true;
+    });
+  };
+
   const estadisticas = {
     total: pedidos.length,
     registrados: pedidos.filter(p => p.estado === 'registrado' || p.estado === 'pendiente' || p.estado === 'en_proceso' || p.estado === 'listo').length,
-    enViaje: pedidos.filter(p => p.estado === 'en_viaje' || p.estado === 'enviado' || p.estado === 'entregado').length
+    enViaje: pedidos.filter(p =>
+      (p.estado === 'en_viaje' || p.estado === 'enviado' || p.estado === 'entregado') &&
+      p.pedidoCerrado !== true
+    ).length
   };
+
+  const textoBusquedaCliente = busquedaCliente.trim().toLowerCase();
+  const clientesFiltradosAdmin = (mostrarEliminados ? clientesEliminados : clientes)
+    .filter(c => {
+      if (!textoBusquedaCliente) return true;
+      return [c.nombreFantasia, c.razonSocial, c.cuit, c.email, c.username, c.ciudad, c.provincia]
+        .join(' ')
+        .toLowerCase()
+        .includes(textoBusquedaCliente);
+    })
+    .sort((a, b) =>
+      (a.nombreFantasia || a.razonSocial || '').localeCompare(b.nombreFantasia || b.razonSocial || '', 'es')
+    );
 
   return (
     <>
@@ -2294,11 +2354,24 @@ Email: ${remitente}`;
 
                   <button
                     className="btn btn-primary"
-                    onClick={generarGuiaPedidosDia}
+                    onClick={() => generarGuiaPedidosDia('GPDAN')}
                     disabled={loading}
                     style={{ width: '100%', marginBottom: '0.5rem' }}
                   >
-                    📋 Generar Guía de Pedidos (PDF)
+                    📋 Generar Guía GPDAN (PDF)
+                  </button>
+                  <button
+                    className="btn btn-primary"
+                    onClick={() => generarGuiaPedidosDia('AGD')}
+                    disabled={loading}
+                    style={{
+                      width: '100%',
+                      marginBottom: '0.5rem',
+                      background: '#1b4f72',
+                      borderColor: '#1b4f72'
+                    }}
+                  >
+                    📋 Generar Guía AGD (PDF)
                   </button>
                   <button
                     className="btn btn-success"
@@ -2306,7 +2379,7 @@ Email: ${remitente}`;
                     disabled={loading}
                     style={{ width: '100%', marginBottom: '0.5rem' }}
                   >
-                    ✅ Procesado y Enviado (Todos los Pedidos del Día)
+                    ✅ Procesado y Enviado (Registrados y En Viaje)
                   </button>
                   <button
                     className="btn btn-success"
@@ -2317,7 +2390,7 @@ Email: ${remitente}`;
                     Exportar Pedidos del Dia (CSV)
                   </button>
                   <p style={{ fontSize: '0.8rem', color: '#666', margin: '0.5rem 0' }}>
-                    Genera un PDF con todos los pedidos registrados para imprimir y trabajar en el laboratorio.
+                    Genera un PDF separado por laboratorio (GPDAN o AGD) según la tilde de cada item.
                   </p>
                 </div>
 
@@ -2852,6 +2925,45 @@ Email: ${remitente}`;
               </div>
             ) : (
               <>
+                {reportes.porLaboratorio && (
+                  <div className="lab-comparacion">
+                    {[
+                      { key: 'gpdan', titulo: 'GPDAN', data: reportes.porLaboratorio.gpdan, clase: 'gpdan' },
+                      { key: 'agd', titulo: 'AGD (empresa socia)', data: reportes.porLaboratorio.agd, clase: 'agd' }
+                    ].map(lab => (
+                      <div key={lab.key} className={`lab-card ${lab.clase}`}>
+                        <h3>{lab.titulo}</h3>
+                        <div className="lab-metricas">
+                          <div>
+                            <div className="stat-number">{lab.data.pedidos}</div>
+                            <div className="stat-label">Pedidos</div>
+                          </div>
+                          <div>
+                            <div className="stat-number">{lab.data.dosis}</div>
+                            <div className="stat-label">Dosis</div>
+                          </div>
+                        </div>
+                        <h4>Por raza (dosis)</h4>
+                        {Object.entries(lab.data.razas).filter(([, n]) => n > 0).map(([raza, n]) => (
+                          <div key={raza} className="lab-raza-row">
+                            <span>{raza}</span>
+                            <strong>{n}</strong>
+                          </div>
+                        ))}
+                        <h4>Tipo de dosis</h4>
+                        <div className="lab-raza-row">
+                          <span>Postcervical</span>
+                          <strong>{lab.data.tipos.postcervical}</strong>
+                        </div>
+                        <div className="lab-raza-row">
+                          <span>Tradicional</span>
+                          <strong>{lab.data.tipos.tradicional}</strong>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
                 <div className="reportes-grid">
                   <div className="reporte-card">
                     <h3>Resumen General</h3>
@@ -2870,7 +2982,7 @@ Email: ${remitente}`;
                       </div>
                       <div className="stat-mini">
                         <div className="stat-number">{reportes.resumen.tiempoPromedioEntrega}</div>
-                        <div className="stat-label">DÃƒ­as Promedio</div>
+                        <div className="stat-label">Días Promedio</div>
                       </div>
                     </div>
                   </div>
@@ -2897,10 +3009,10 @@ Email: ${remitente}`;
                       {Object.entries(reportes.estadisticasRaza).map(([raza, cantidad]) => (
                         <div key={raza} className="chart-bar">
                           <div className="chart-label">{raza}</div>
-                          <div className="chart-value">{cantidad}</div>
+                          <div className="chart-value">{cantidad} dosis</div>
                           <div
                             className="chart-fill"
-                            style={{ width: `${(cantidad / reportes.resumen.totalPedidos) * 100}%` }}
+                            style={{ width: `${(cantidad / (reportes.resumen.totalDosis || 1)) * 100}%` }}
                           ></div>
                         </div>
                       ))}
@@ -2913,10 +3025,10 @@ Email: ${remitente}`;
                       {Object.entries(reportes.estadisticasTipoDosis).map(([tipo, cantidad]) => (
                         <div key={tipo} className="chart-bar">
                           <div className="chart-label">{tipo}</div>
-                          <div className="chart-value">{cantidad}</div>
+                          <div className="chart-value">{cantidad} dosis</div>
                           <div
                             className="chart-fill"
-                            style={{ width: `${(cantidad / reportes.resumen.totalPedidos) * 100}%` }}
+                            style={{ width: `${(cantidad / (reportes.resumen.totalDosis || 1)) * 100}%` }}
                           ></div>
                         </div>
                       ))}
@@ -2959,7 +3071,6 @@ Email: ${remitente}`;
                       <div key={clienteId} className="cliente-card">
                         <div className="cliente-header">
                           <h4>{stats.nombre}</h4>
-                          <span className="cliente-id">@{clienteId}</span>
                         </div>
                         <div className="cliente-stats">
                           <div className="cliente-stat">
@@ -2969,6 +3080,14 @@ Email: ${remitente}`;
                           <div className="cliente-stat">
                             <div className="stat-number">{stats.totalDosis}</div>
                             <div className="stat-label">Dosis</div>
+                          </div>
+                          <div className="cliente-stat">
+                            <div className="stat-number">{stats.dosisGpdan || 0}</div>
+                            <div className="stat-label">GPDAN</div>
+                          </div>
+                          <div className="cliente-stat">
+                            <div className="stat-number">{stats.dosisAgd || 0}</div>
+                            <div className="stat-label">AGD</div>
                           </div>
                           <div className="cliente-stat">
                             <div className="stat-number">{stats.pedidosPendientes}</div>
@@ -3003,10 +3122,11 @@ Email: ${remitente}`;
                     <table className="reportes-table">
                       <thead>
                         <tr>
-                          <th>NÃƒºmero</th>
+                          <th>Número</th>
                           <th>Cliente</th>
                           <th>Raza</th>
                           <th>Cantidad</th>
+                          <th>LAB</th>
                           <th>Estado</th>
                           <th>Fecha</th>
                         </tr>
@@ -3029,6 +3149,11 @@ Email: ${remitente}`;
                               }
                             </td>
                             <td>
+                              <span className={`lab-badge lab-${(pedido.lab || etiquetaLabPedido(pedido)).toLowerCase()}`}>
+                                {pedido.lab || etiquetaLabPedido(pedido)}
+                              </span>
+                            </td>
+                            <td>
                               <span className={getEstadoClass(pedido.estado)}>
                                 {pedido.estado.replace('_', ' ')}
                               </span>
@@ -3049,7 +3174,7 @@ Email: ${remitente}`;
           <div className="analisis-section">
             {!analisisData ? (
               <div className="loading-message">
-                <p>Cargando datos de anÃƒ¡lisis...</p>
+                <p>Cargando datos de análisis...</p>
               </div>
             ) : (
               <>
@@ -3099,6 +3224,17 @@ Email: ${remitente}`;
                       </select>
                     </div>
                     <div className="filtro-group">
+                      <label>Laboratorio:</label>
+                      <select
+                        value={filtrosAnalisis.laboratorio}
+                        onChange={(e) => setFiltrosAnalisis({ ...filtrosAnalisis, laboratorio: e.target.value })}
+                      >
+                        <option value="todos">GPDAN y AGD</option>
+                        <option value="GPDAN">Solo GPDAN</option>
+                        <option value="AGD">Solo AGD</option>
+                      </select>
+                    </div>
+                    <div className="filtro-group">
                       <label>Estado:</label>
                       <select
                         value={filtrosAnalisis.estado}
@@ -3131,18 +3267,20 @@ Email: ${remitente}`;
                       >
                         <option value="cantidad-por-cliente">Cantidad por Cliente</option>
                         <option value="dosis-por-raza">Dosis por Raza</option>
+                        <option value="dosis-por-laboratorio">Dosis GPDAN vs AGD</option>
+                        <option value="raza-por-laboratorio">Raza por Laboratorio</option>
                         <option value="pedidos-por-tiempo">Pedidos por Tiempo</option>
                         <option value="estado-por-cliente">Estado por Cliente</option>
                         <option value="tiempo-procesamiento">Tiempo de Procesamiento</option>
                       </select>
                     </div>
                     <div className="control-group">
-                      <label>PerÃƒ­odo:</label>
+                      <label>Período:</label>
                       <select
                         value={periodoGrafico}
                         onChange={(e) => setPeriodoGrafico(e.target.value)}
                       >
-                        <option value="dia">Por DÃƒ­a</option>
+                        <option value="dia">Por Día</option>
                         <option value="semana">Por Semana</option>
                         <option value="mes">Por Mes</option>
                       </select>
@@ -3152,14 +3290,18 @@ Email: ${remitente}`;
                   <div className="grafico-container">
                     {tipoGrafico === 'cantidad-por-cliente' && (
                       <div className="grafico-barras">
-                        <h4>Cantidad de Pedidos por Cliente</h4>
+                        <h4>Cantidad de Pedidos por Cliente {filtrosAnalisis.laboratorio !== 'todos' ? `(${filtrosAnalisis.laboratorio})` : ''}</h4>
                         {(() => {
+                          const datos = getDatosAnalisisFiltrados();
+                          const vistos = new Set();
                           const clienteStats = {};
-                          analisisData.datos.forEach(item => {
+                          datos.forEach(item => {
+                            if (vistos.has(item.id)) return;
+                            vistos.add(item.id);
                             const key = item.clienteEmpresa;
                             clienteStats[key] = (clienteStats[key] || 0) + 1;
                           });
-                          const maxValue = Math.max(...Object.values(clienteStats));
+                          const maxValue = Math.max(1, ...Object.values(clienteStats));
 
                           return Object.entries(clienteStats).map(([cliente, cantidad]) => (
                             <div key={cliente} className="barra-item">
@@ -3179,13 +3321,13 @@ Email: ${remitente}`;
 
                     {tipoGrafico === 'dosis-por-raza' && (
                       <div className="grafico-barras">
-                        <h4>Total de Dosis por Raza</h4>
+                        <h4>Total de Dosis por Raza {filtrosAnalisis.laboratorio !== 'todos' ? `(${filtrosAnalisis.laboratorio})` : ''}</h4>
                         {(() => {
                           const razaStats = {};
-                          analisisData.datos.forEach(item => {
+                          getDatosAnalisisFiltrados().forEach(item => {
                             razaStats[item.raza] = (razaStats[item.raza] || 0) + item.cantidad;
                           });
-                          const maxValue = Math.max(...Object.values(razaStats));
+                          const maxValue = Math.max(1, ...Object.values(razaStats));
 
                           return Object.entries(razaStats).map(([raza, dosis]) => (
                             <div key={raza} className="barra-item">
@@ -3203,12 +3345,72 @@ Email: ${remitente}`;
                       </div>
                     )}
 
+                    {tipoGrafico === 'dosis-por-laboratorio' && (
+                      <div className="grafico-barras">
+                        <h4>Dosis GPDAN vs AGD</h4>
+                        {(() => {
+                          const stats = { GPDAN: 0, AGD: 0 };
+                          getDatosAnalisisFiltrados().forEach(item => {
+                            stats[item.laboratorio] = (stats[item.laboratorio] || 0) + item.cantidad;
+                          });
+                          const maxValue = Math.max(1, ...Object.values(stats));
+                          return Object.entries(stats).map(([lab, dosis]) => (
+                            <div key={lab} className="barra-item">
+                              <div className="barra-label">{lab}</div>
+                              <div className="barra-visual">
+                                <div
+                                  className="barra-fill"
+                                  style={{
+                                    width: `${(dosis / maxValue) * 100}%`,
+                                    background: lab === 'AGD' ? 'linear-gradient(90deg, #1b4f72, #2e86ab)' : undefined
+                                  }}
+                                ></div>
+                                <span className="barra-valor">{dosis}</span>
+                              </div>
+                            </div>
+                          ));
+                        })()}
+                      </div>
+                    )}
+
+                    {tipoGrafico === 'raza-por-laboratorio' && (
+                      <div className="grafico-barras">
+                        <h4>Dosis por Raza y Laboratorio</h4>
+                        {(() => {
+                          const stats = {};
+                          getDatosAnalisisFiltrados().forEach(item => {
+                            const key = `${item.raza} ${item.laboratorio}`;
+                            stats[key] = (stats[key] || 0) + item.cantidad;
+                          });
+                          const maxValue = Math.max(1, ...Object.values(stats));
+                          return Object.entries(stats).sort().map(([label, dosis]) => (
+                            <div key={label} className="barra-item">
+                              <div className="barra-label">{label}</div>
+                              <div className="barra-visual">
+                                <div
+                                  className="barra-fill"
+                                  style={{
+                                    width: `${(dosis / maxValue) * 100}%`,
+                                    background: label.includes('AGD') ? 'linear-gradient(90deg, #1b4f72, #2e86ab)' : undefined
+                                  }}
+                                ></div>
+                                <span className="barra-valor">{dosis}</span>
+                              </div>
+                            </div>
+                          ));
+                        })()}
+                      </div>
+                    )}
+
                     {tipoGrafico === 'pedidos-por-tiempo' && (
                       <div className="grafico-lineas">
-                        <h4>Pedidos por {periodoGrafico === 'dia' ? 'DÃƒ­a' : periodoGrafico === 'semana' ? 'Semana' : 'Mes'}</h4>
+                        <h4>Pedidos por {periodoGrafico === 'dia' ? 'Día' : periodoGrafico === 'semana' ? 'Semana' : 'Mes'}</h4>
                         {(() => {
                           const timeStats = {};
-                          analisisData.datos.forEach(item => {
+                          const vistos = new Set();
+                          getDatosAnalisisFiltrados().forEach(item => {
+                            if (vistos.has(item.id)) return;
+                            vistos.add(item.id);
                             const fecha = new Date(item.fecha);
                             let key;
 
@@ -3247,12 +3449,12 @@ Email: ${remitente}`;
 
                     {tipoGrafico === 'tiempo-procesamiento' && (
                       <div className="grafico-barras">
-                        <h4>Tiempo Promedio de Procesamiento por Cliente (dÃƒ­as)</h4>
+                        <h4>Tiempo Promedio de Procesamiento por Cliente (días)</h4>
                         {(() => {
                           const tiempoStats = {};
                           const conteoStats = {};
 
-                          analisisData.datos.forEach(item => {
+                          getDatosAnalisisFiltrados().forEach(item => {
                             if (item.tiempoProceso !== null) {
                               const key = item.clienteEmpresa;
                               tiempoStats[key] = (tiempoStats[key] || 0) + item.tiempoProceso;
@@ -3275,7 +3477,7 @@ Email: ${remitente}`;
                                   className="barra-fill tiempo-fill"
                                   style={{ width: `${(promedio / maxValue) * 100}%` }}
                                 ></div>
-                                <span className="barra-valor">{promedio} dÃƒ­as</span>
+                                <span className="barra-valor">{promedio} días</span>
                               </div>
                             </div>
                           ));
@@ -3285,30 +3487,35 @@ Email: ${remitente}`;
                   </div>
 
                   <div className="datos-resumen">
-                    <h4>Resumen de Datos Filtrados</h4>
+                    <h4>Resumen de Datos Filtrados {filtrosAnalisis.laboratorio !== 'todos' ? `(${filtrosAnalisis.laboratorio})` : ''}</h4>
                     <div className="resumen-stats">
-                      <div className="resumen-item">
-                        <span className="resumen-numero">{analisisData.datos.length}</span>
-                        <span className="resumen-label">Pedidos</span>
-                      </div>
-                      <div className="resumen-item">
-                        <span className="resumen-numero">
-                          {analisisData.datos.reduce((acc, item) => acc + (parseInt(item.cantidad) || 0), 0)}
-                        </span>
-                        <span className="resumen-label">Total Dosis</span>
-                      </div>
-                      <div className="resumen-item">
-                        <span className="resumen-numero">
-                          {new Set(analisisData.datos.map(item => item.cliente)).size}
-                        </span>
-                        <span className="resumen-label">Clientes</span>
-                      </div>
-                      <div className="resumen-item">
-                        <span className="resumen-numero">
-                          {new Set(analisisData.datos.map(item => item.raza)).size}
-                        </span>
-                        <span className="resumen-label">Razas</span>
-                      </div>
+                      {(() => {
+                        const datos = getDatosAnalisisFiltrados();
+                        const pedidosUnicos = new Set(datos.map(item => item.id)).size;
+                        const dosis = datos.reduce((acc, item) => acc + (parseInt(item.cantidad) || 0), 0);
+                        const dosisGpdan = datos.filter(i => i.laboratorio === 'GPDAN').reduce((acc, item) => acc + item.cantidad, 0);
+                        const dosisAgd = datos.filter(i => i.laboratorio === 'AGD').reduce((acc, item) => acc + item.cantidad, 0);
+                        return (
+                          <>
+                            <div className="resumen-item">
+                              <span className="resumen-numero">{pedidosUnicos}</span>
+                              <span className="resumen-label">Pedidos</span>
+                            </div>
+                            <div className="resumen-item">
+                              <span className="resumen-numero">{dosis}</span>
+                              <span className="resumen-label">Total Dosis</span>
+                            </div>
+                            <div className="resumen-item">
+                              <span className="resumen-numero">{dosisGpdan}</span>
+                              <span className="resumen-label">Dosis GPDAN</span>
+                            </div>
+                            <div className="resumen-item">
+                              <span className="resumen-numero">{dosisAgd}</span>
+                              <span className="resumen-label">Dosis AGD</span>
+                            </div>
+                          </>
+                        );
+                      })()}
                     </div>
                   </div>
                 </div>
@@ -3320,21 +3527,41 @@ Email: ${remitente}`;
         {activeTab === 'clientes' && user.role === 'admin' && (
           <div className="clientes-section">
             <div className="clientes-header">
-              <h3>Gestión de Clientes</h3>
-              <div style={{ display: 'flex', gap: '10px' }}>
+              <div>
+                <h3>Gestión de Clientes</h3>
+                <p className="clientes-subtitle">
+                  {mostrarEliminados
+                    ? `${clientesEliminados.length} clientes eliminados`
+                    : `${clientes.length} clientes registrados`}
+                </p>
+              </div>
+              <div className="clientes-header-actions">
                 <button
                   className="btn btn-primary"
                   onClick={() => setShowClienteForm(!showClienteForm)}
                 >
-                  {showClienteForm ? 'Cancelar' : 'Nuevo Cliente'}
+                  {showClienteForm ? 'Cancelar' : '+ Nuevo Cliente'}
                 </button>
                 <button
                   className={`btn ${mostrarEliminados ? 'btn-secondary' : 'btn-warning'}`}
-                  onClick={() => setMostrarEliminados(!mostrarEliminados)}
+                  onClick={() => {
+                    setMostrarEliminados(!mostrarEliminados);
+                    setBusquedaCliente('');
+                  }}
                 >
                   {mostrarEliminados ? 'Ver Activos' : `Ver Eliminados (${clientesEliminados.length})`}
                 </button>
               </div>
+            </div>
+
+            <div className="clientes-toolbar">
+              <input
+                type="search"
+                className="clientes-busqueda"
+                placeholder="Buscar por nombre, CUIT, email, usuario o ciudad..."
+                value={busquedaCliente}
+                onChange={(e) => setBusquedaCliente(e.target.value)}
+              />
             </div>
 
             {showClienteForm && (
@@ -3367,7 +3594,7 @@ Email: ${remitente}`;
 
                   <div className="form-row">
                     <div className="form-group">
-                      <label>Nombre FantasÃƒ­a</label>
+                      <label>Nombre Fantasía</label>
                       <input
                         type="text"
                         value={nuevoCliente.nombreFantasia}
@@ -3497,202 +3724,194 @@ Email: ${remitente}`;
             )}
 
             <div className="clientes-lista">
-              <h4>{mostrarEliminados ? `Clientes Eliminados (${clientesEliminados.length})` : `Clientes Registrados (${clientes.length})`}</h4>
+              <h4>
+                {mostrarEliminados
+                  ? `Clientes eliminados (${clientesFiltradosAdmin.length})`
+                  : `Clientes registrados (${clientesFiltradosAdmin.length})`}
+              </h4>
 
-              {/* Lista de clientes activos */}
-              {!mostrarEliminados && clientes.length === 0 && (
-                <p>No hay clientes registrados.</p>
+              {clientesFiltradosAdmin.length === 0 && (
+                <p className="clientes-vacio">
+                  {textoBusquedaCliente
+                    ? 'No hay resultados para esa búsqueda.'
+                    : (mostrarEliminados ? 'No hay clientes eliminados.' : 'No hay clientes registrados.')}
+                </p>
               )}
 
-              {!mostrarEliminados && clientes.length > 0 && (
+              {clientesFiltradosAdmin.length > 0 && (
                 <div className="clientes-grid">
-                  {clientes.map(cliente => (
-                    <div key={cliente.id || cliente._id} className="cliente-card-admin">
+                  {clientesFiltradosAdmin.map(cliente => {
+                    const clienteId = cliente.id || cliente._id;
+                    const fechaEliminacion = cliente.fechaEliminacion
+                      ? new Date(cliente.fechaEliminacion.seconds ? cliente.fechaEliminacion.seconds * 1000 : cliente.fechaEliminacion).toLocaleDateString('es-AR')
+                      : 'N/A';
+
+                    return (
+                    <div key={clienteId} className={`cliente-card-admin ${mostrarEliminados ? 'eliminado' : ''}`}>
                       <div className="cliente-card-header">
                         <div className="cliente-info">
                           <h5>{cliente.nombreFantasia || cliente.razonSocial}</h5>
-                          <span className="cliente-cuit">CUIT: {cliente.cuit}</span>
+                          <span className="cliente-cuit">CUIT: {cliente.cuit || 'Sin CUIT'}</span>
                         </div>
                         <div className="cliente-status">
-                          <span className={`status-badge ${cliente.activo ? 'activo' : 'inactivo'}`}>
-                            {cliente.activo ? 'Activo' : 'Inactivo'}
+                          <span className={`status-badge ${mostrarEliminados ? 'eliminado' : (cliente.activo ? 'activo' : 'inactivo')}`}>
+                            {mostrarEliminados ? 'Eliminado' : (cliente.activo ? 'Activo' : 'Inactivo')}
                           </span>
                         </div>
                       </div>
 
                       <div className="cliente-detalles">
                         <div className="detalle-item">
-                          <strong>Razón Social:</strong> {cliente.razonSocial}
+                          <strong>Razón social</strong>
+                          <span>{cliente.razonSocial || '—'}</span>
                         </div>
                         <div className="detalle-item">
-                          <strong>Email:</strong> {cliente.email}
+                          <strong>Email</strong>
+                          <span>{cliente.email || '—'}</span>
                         </div>
                         <div className="detalle-item">
-                          <strong>Teléfono:</strong> {cliente.telefono || 'No especificado'}
+                          <strong>Teléfono</strong>
+                          <span>{cliente.telefono || 'No especificado'}</span>
                         </div>
                         <div className="detalle-item">
-                          <strong>Usuario:</strong> {cliente.username}
+                          <strong>Usuario</strong>
+                          <span>{cliente.username || '—'}</span>
                         </div>
                         {cliente.credencialesGeneradas && (
                           <div className="detalle-item credenciales-box">
-                            <strong>🔑 Credenciales de Acceso:</strong>
+                            <strong>Credenciales de acceso</strong>
                             <div className="credenciales-info">
-                              <div><strong>Usuario:</strong> <code>{cliente.credencialesGeneradas.usuario}</code></div>
-                              <div><strong>Contraseña:</strong> <code>{cliente.credencialesGeneradas.password}</code></div>
+                              <div>Usuario: <code>{cliente.credencialesGeneradas.usuario}</code></div>
+                              <div>Contraseña: <code>{cliente.credencialesGeneradas.password}</code></div>
                             </div>
                           </div>
                         )}
                         <div className="detalle-item">
-                          <strong>Ubicación:</strong> {cliente.ciudad}, {cliente.provincia}
+                          <strong>Ubicación</strong>
+                          <span>{[cliente.ciudad, cliente.provincia].filter(Boolean).join(', ') || '—'}</span>
                         </div>
                         {cliente.contactoNombre && (
                           <div className="detalle-item">
-                            <strong>Contacto:</strong> {cliente.contactoNombre} ({cliente.contactoTelefono})
+                            <strong>Contacto</strong>
+                            <span>{cliente.contactoNombre}{cliente.contactoTelefono ? ` (${cliente.contactoTelefono})` : ''}</span>
                           </div>
+                        )}
+                        {mostrarEliminados && (
+                          <>
+                            <div className="detalle-item eliminacion-info">
+                              <strong>Fecha de eliminación</strong>
+                              <span>{fechaEliminacion}</span>
+                            </div>
+                            <div className="detalle-item eliminacion-info">
+                              <strong>Eliminado por</strong>
+                              <span>{cliente.eliminadoPor || 'N/A'}</span>
+                            </div>
+                            <div className="detalle-item eliminacion-info">
+                              <strong>Motivo</strong>
+                              <span>{cliente.motivoEliminacion || 'No especificado'}</span>
+                            </div>
+                          </>
                         )}
                       </div>
 
                       <div className="cliente-acciones">
-                        <button
-                          className={`btn btn-sm ${cliente.activo ? 'btn-warning' : 'btn-success'}`}
-                          onClick={() => toggleClienteActivo(cliente._id, !cliente.activo)}
-                        >
-                          {cliente.activo ? 'Desactivar' : 'Activar'}
-                        </button>
-                        <button
-                          className="btn btn-sm btn-info"
-                          onClick={() => reenviarCredenciales(cliente)}
-                        >
-                          📧 Reenviar Credenciales
-                        </button>
-                        <button
-                          className="btn btn-sm btn-primary"
-                          onClick={() => abrirEmailOutlook(cliente)}
-                        >
-                          Ã¢Å“â€°Ã¯¸ Enviar Email
-                        </button>
-                        <button
-                          className="btn btn-sm btn-danger"
-                          onClick={async () => {
-                            const motivo = prompt('Ingrese el motivo de la eliminación:');
-                            if (!motivo || motivo.trim().length === 0) {
-                              if (motivo !== null) {
-                                setMessage('Ã¢Å’ Debe especificar un motivo de eliminación');
-                              }
-                              return;
-                            }
+                        {mostrarEliminados ? (
+                          <>
+                            <button
+                              className="btn btn-sm btn-success"
+                              onClick={async () => {
+                                if (!window.confirm(`¿Restaurar cliente "${cliente.razonSocial || cliente.nombreFantasia}"?`)) {
+                                  return;
+                                }
+                                setLoading(true);
+                                try {
+                                  await userService.updateUser(clienteId, {
+                                    eliminado: false,
+                                    fechaRestauracion: new Date(),
+                                    restauradoPor: user.username
+                                  });
+                                  setMessage(`Cliente restaurado: ${cliente.razonSocial || cliente.nombreFantasia}`);
+                                  fetchClientes();
+                                } catch (error) {
+                                  console.error('Error al restaurar cliente:', error);
+                                  setMessage(`Error: ${error.message}`);
+                                } finally {
+                                  setLoading(false);
+                                  setTimeout(() => setMessage(''), 3000);
+                                }
+                              }}
+                            >
+                              Restaurar
+                            </button>
+                            <button
+                              className="btn btn-sm btn-danger"
+                              onClick={() => eliminarClientePermanentemente(cliente)}
+                            >
+                              Eliminar permanente
+                            </button>
+                          </>
+                        ) : (
+                          <>
+                            <button
+                              className={`btn btn-sm ${cliente.activo ? 'btn-warning' : 'btn-success'}`}
+                              onClick={() => toggleClienteActivo(clienteId, !cliente.activo)}
+                            >
+                              {cliente.activo ? 'Desactivar' : 'Activar'}
+                            </button>
+                            <button
+                              className="btn btn-sm btn-info"
+                              onClick={() => reenviarCredenciales(cliente)}
+                            >
+                              Reenviar credenciales
+                            </button>
+                            <button
+                              className="btn btn-sm btn-primary"
+                              onClick={() => abrirEmailOutlook(cliente)}
+                            >
+                              Enviar email
+                            </button>
+                            <button
+                              className="btn btn-sm btn-danger"
+                              onClick={async () => {
+                                const motivo = prompt('Ingrese el motivo de la eliminación:');
+                                if (!motivo || motivo.trim().length === 0) {
+                                  if (motivo !== null) {
+                                    setMessage('Debe especificar un motivo de eliminación');
+                                  }
+                                  return;
+                                }
 
-                            if (!window.confirm(`¿Eliminar cliente "${cliente.razonSocial || cliente.nombreFantasia}"?Motivo: ${motivo}`)) {
-                              return;
-                            }
+                                if (!window.confirm(`¿Eliminar cliente "${cliente.razonSocial || cliente.nombreFantasia}"?\n\nMotivo: ${motivo}`)) {
+                                  return;
+                                }
 
-                            setLoading(true);
-                            try {
-                              await userService.updateUser(cliente.id, {
-                                eliminado: true,
-                                fechaEliminacion: new Date(),
-                                motivoEliminacion: motivo,
-                                eliminadoPor: user.username
-                              });
-                              setMessage(`Ã¢Å“... Cliente eliminado: ${cliente.razonSocial || cliente.nombreFantasia}`);
-                              fetchClientes();
-                            } catch (error) {
-                              console.error('Error al eliminar cliente:', error);
-                              setMessage(`Ã¢Å’ Error: ${error.message}`);
-                            } finally {
-                              setLoading(false);
-                              setTimeout(() => setMessage(''), 3000);
-                            }
-                          }}
-                        >
-                          📦-'Ã¯¸ Eliminar
-                        </button>
+                                setLoading(true);
+                                try {
+                                  await userService.updateUser(clienteId, {
+                                    eliminado: true,
+                                    fechaEliminacion: new Date(),
+                                    motivoEliminacion: motivo,
+                                    eliminadoPor: user.username
+                                  });
+                                  setMessage(`Cliente eliminado: ${cliente.razonSocial || cliente.nombreFantasia}`);
+                                  fetchClientes();
+                                } catch (error) {
+                                  console.error('Error al eliminar cliente:', error);
+                                  setMessage(`Error: ${error.message}`);
+                                } finally {
+                                  setLoading(false);
+                                  setTimeout(() => setMessage(''), 3000);
+                                }
+                              }}
+                            >
+                              Eliminar
+                            </button>
+                          </>
+                        )}
                       </div>
                     </div>
-                  ))}
-                </div>
-              )}
-
-              {/* Lista de clientes eliminados */}
-              {mostrarEliminados && clientesEliminados.length === 0 && (
-                <p>No hay clientes eliminados.</p>
-              )}
-
-              {mostrarEliminados && clientesEliminados.length > 0 && (
-                <div className="clientes-grid">
-                  {clientesEliminados.map(cliente => (
-                    <div key={cliente.id || cliente._id} className="cliente-card-admin eliminado">
-                      <div className="cliente-card-header">
-                        <div className="cliente-info">
-                          <h5>{cliente.nombreFantasia || cliente.razonSocial}</h5>
-                          <span className="cliente-cuit">CUIT: {cliente.cuit}</span>
-                        </div>
-                        <div className="cliente-status">
-                          <span className="status-badge eliminado">Eliminado</span>
-                        </div>
-                      </div>
-
-                      <div className="cliente-detalles">
-                        <div className="detalle-item">
-                          <strong>Razon Social:</strong> {cliente.razonSocial}
-                        </div>
-                        <div className="detalle-item">
-                          <strong>Email:</strong> {cliente.email}
-                        </div>
-                        <div className="detalle-item">
-                          <strong>Telefono:</strong> {cliente.telefono || 'No especificado'}
-                        </div>
-                        <div className="detalle-item">
-                          <strong>Usuario:</strong> {cliente.username}
-                        </div>
-                        <div className="detalle-item eliminacion-info">
-                          <strong>ðŸ“… Fecha de eliminacion:</strong> {cliente.fechaEliminacion ? new Date(cliente.fechaEliminacion.seconds ? cliente.fechaEliminacion.seconds * 1000 : cliente.fechaEliminacion).toLocaleDateString('es-AR') : 'N/A'}
-                        </div>
-                        <div className="detalle-item eliminacion-info">
-                          <strong>ðŸ‘¤ Eliminado por:</strong> {cliente.eliminadoPor || 'N/A'}
-                        </div>
-                        <div className="detalle-item eliminacion-info">
-                          <strong>ðŸ“ Motivo:</strong> {cliente.motivoEliminacion || 'No especificado'}
-                        </div>
-                      </div>
-
-                      <div className="cliente-acciones">
-                        <button
-                          className="btn btn-sm btn-success"
-                          onClick={async () => {
-                            if (!window.confirm(`¿Restaurar cliente "${cliente.razonSocial || cliente.nombreFantasia}"?`)) {
-                              return;
-                            }
-
-                            setLoading(true);
-                            try {
-                              await userService.updateUser(cliente.id, {
-                                eliminado: false,
-                                fechaRestauracion: new Date(),
-                                restauradoPor: user.username
-                              });
-                              setMessage(`âœ… Cliente restaurado: ${cliente.razonSocial || cliente.nombreFantasia}`);
-                              fetchClientes();
-                            } catch (error) {
-                              console.error('Error al restaurar cliente:', error);
-                              setMessage(`âŒ Error: ${error.message}`);
-                            } finally {
-                              setLoading(false);
-                              setTimeout(() => setMessage(''), 3000);
-                            }
-                          }}
-                        >
-                          â™»ï¸ Restaurar
-                        </button>
-                        <button
-                          className="btn btn-sm btn-danger"
-                          onClick={() => eliminarClientePermanentemente(cliente)}
-                        >
-                          ðŸ—‘ï¸ Eliminar Permanentemente
-                        </button>
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -3714,7 +3933,7 @@ Email: ${remitente}`;
             </div>
 
             {!estadisticasQuejas ? (
-              <div className="loading-message">Cargando estadÃƒ­sticas de quejas...</div>
+              <div className="loading-message">Cargando estadísticas de quejas...</div>
             ) : (
               <div className="quejas-content">
                 {/* Resumen General */}
@@ -3749,7 +3968,7 @@ Email: ${remitente}`;
                       <span className="cierre-value">{estadisticasQuejas.cierresManuales}</span>
                     </div>
                     <div className="cierre-item">
-                      <span className="cierre-label">Cerrados AutomÃƒ¡ticamente:</span>
+                      <span className="cierre-label">Cerrados automáticamente:</span>
                       <span className="cierre-value">{estadisticasQuejas.cierresAutomaticos}</span>
                     </div>
                   </div>
@@ -3876,7 +4095,7 @@ Email: ${remitente}`;
                       onChange={(e) => setGraficoConfig({ ...graficoConfig, tipo: e.target.value })}
                     >
                       <option value="barras">Barras</option>
-                      <option value="lineas">LÃƒ­neas</option>
+                      <option value="lineas">Líneas</option>
                       <option value="circular">Circular</option>
                     </select>
                   </div>
@@ -3894,6 +4113,9 @@ Email: ${remitente}`;
                       <option value="pedidos-por-estado">Pedidos por Estado</option>
                       <option value="pedidos-por-mes">Pedidos por Mes</option>
                       <option value="dosis-por-mes">Dosis por Mes</option>
+                      <option value="dosis-por-laboratorio">Dosis GPDAN vs AGD</option>
+                      <option value="pedidos-por-laboratorio">Pedidos GPDAN vs AGD</option>
+                      <option value="raza-por-laboratorio">Raza por Laboratorio</option>
                       <option value="satisfaccion-por-cliente">Satisfacción por Cliente</option>
                     </select>
                   </div>
@@ -3935,8 +4157,19 @@ Email: ${remitente}`;
                     </select>
                   </div>
 
-                  <div className="config-group">
-                    <label>Filtrar por Estado:</label>
+                    <div className="config-group">
+                      <label>Filtrar por Laboratorio:</label>
+                      <select
+                        value={graficoConfig.filtroLaboratorio}
+                        onChange={(e) => setGraficoConfig({ ...graficoConfig, filtroLaboratorio: e.target.value })}
+                      >
+                        <option value="">GPDAN y AGD</option>
+                        <option value="GPDAN">Solo GPDAN</option>
+                        <option value="AGD">Solo AGD</option>
+                      </select>
+                    </div>
+                    <div className="config-group">
+                      <label>Filtrar por Estado:</label>
                     <select
                       value={graficoConfig.filtroEstado}
                       onChange={(e) => setGraficoConfig({ ...graficoConfig, filtroEstado: e.target.value })}
@@ -3960,8 +4193,8 @@ Email: ${remitente}`;
                     <div className="grafico-stats">
                       <span>Total: {datosGrafico.total}</span>
                       <span>Promedio: {datosGrafico.promedio}</span>
-                      <span>MÃƒ¡ximo: {datosGrafico.maximo}</span>
-                      <span>MÃƒ­nimo: {datosGrafico.minimo}</span>
+                      <span>Máximo: {datosGrafico.maximo}</span>
+                      <span>Mínimo: {datosGrafico.minimo}</span>
                     </div>
                   </div>
 
@@ -3981,11 +4214,11 @@ Email: ${remitente}`;
                                   className="barra-fill"
                                   style={{
                                     width: `${porcentaje}%`,
-                                    backgroundColor: `hsl(${(index * 360 / datosGrafico.labels.length)}, 70%, 50%)`
+                                    backgroundColor: `hsl(${(index * 360 / datosGrafico.labels.length)}, 70%, 42%)`
                                   }}
                                 ></div>
-                                <span className="barra-valor">{valor}</span>
                               </div>
+                              <span className="barra-valor">{valor}</span>
                             </div>
                           );
                         })}
@@ -4140,7 +4373,7 @@ Email: ${remitente}`;
                     <table className="tabla-datos">
                       <thead>
                         <tr>
-                          <th>CategorÃƒ­a</th>
+                          <th>Categoría</th>
                           <th>Valor</th>
                           <th>Porcentaje</th>
                         </tr>
@@ -4166,9 +4399,9 @@ Email: ${remitente}`;
                 <div className="no-grafico">
                   <div className="no-grafico-content">
                     <h4>📊  Generador de Gráficos</h4>
-                    <p>Configure los parÃƒ¡metros arriba y haga clic en "Generar Gráfico" para visualizar sus datos.</p>
+                    <p>Configure los parámetros arriba y haga clic en "Generar Gráfico" para visualizar sus datos.</p>
                     <div className="grafico-ejemplos">
-                      <h5>Tipos de anÃƒ¡lisis disponibles:</h5>
+                      <h5>Tipos de análisis disponibles:</h5>
                       <ul>
                         <li><strong>Por Cliente:</strong> Analice pedidos y dosis por cliente</li>
                         <li><strong>Por Raza:</strong> Distribución de pedidos por tipo de raza</li>
@@ -4765,6 +4998,11 @@ Email: ${remitente}`;
           </div>
         </div>
       )}
+
+        <ManualUsuario
+          rol={user.role === 'admin' ? 'admin' : 'laboratorio'}
+          pantalla={activeTab || 'pedidos'}
+        />
     </>
   );
 };

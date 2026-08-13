@@ -1,23 +1,80 @@
 import jsPDF from 'jspdf';
-import QRCode from 'qrcode';
+
+const IMAGENES_CERDOS = [
+  '/duroc.webp',
+  '/yorkshire.webp',
+  '/landrace.webp',
+  '/hybrid.webp',
+  '/4-cerdos-juntos.jpg'
+];
+
+const getImagenCerdoDelDia = (fecha) => {
+  const d = fecha instanceof Date ? fecha : new Date(fecha);
+  const utc = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+  const start = Date.UTC(d.getUTCFullYear(), 0, 0);
+  const dayOfYear = Math.floor((utc - start) / 86400000);
+  return IMAGENES_CERDOS[Math.abs(dayOfYear) % IMAGENES_CERDOS.length];
+};
+
+const loadImageAsJpeg = (src) => new Promise((resolve) => {
+  const img = new Image();
+  img.onload = () => {
+    try {
+      const canvas = document.createElement('canvas');
+      canvas.width = img.width;
+      canvas.height = img.height;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0);
+      resolve({
+        dataUrl: canvas.toDataURL('image/jpeg', 0.82),
+        width: img.width,
+        height: img.height
+      });
+    } catch (error) {
+      console.warn('No se pudo convertir la imagen de cerdo:', error);
+      resolve(null);
+    }
+  };
+  img.onerror = () => resolve(null);
+  img.src = src;
+});
+
+const filtrarPedidosPorLaboratorio = (pedidos, laboratorio) => {
+  const quiereAgd = laboratorio === 'AGD';
+  return (pedidos || [])
+    .map(pedido => {
+      if (pedido.items && pedido.items.length > 0) {
+        const items = pedido.items.filter(item => !!item.agd === quiereAgd);
+        if (items.length === 0) return null;
+        return { ...pedido, items };
+      }
+      if (!!pedido.agd === quiereAgd) return pedido;
+      return null;
+    })
+    .filter(Boolean);
+};
+
+const getColorLab = (laboratorio) => (
+  laboratorio === 'AGD' ? [27, 79, 114] : [139, 21, 56]
+);
 
 // Función para obtener el número de pedido con el prefijo correcto según AGD/GPDAN
 const getNumeroPedidoConPrefijo = (pedido) => {
   let numOriginal = pedido.numeroPedido || '';
-  // Quitar prefijos conocidos si ya los tiene
   let baseNumber = numOriginal.replace(/^(GPAGD|GP|AG)/, '');
-  
+
   if (!baseNumber) {
     baseNumber = numOriginal;
   }
-  
-  // Solo 4 dígitos numéricos luego de las letras
+
   baseNumber = baseNumber.substring(0, 4);
-  
+
   const items = (pedido.items && pedido.items.length > 0) ? pedido.items : [pedido];
   const hasAgd = items.some(item => item.agd);
   const hasGpdan = items.some(item => !item.agd);
-  
+
   if (hasAgd && hasGpdan) {
     return `GPAGD${baseNumber}`;
   } else if (hasAgd) {
@@ -27,96 +84,89 @@ const getNumeroPedidoConPrefijo = (pedido) => {
   }
 };
 
-// Función para agregar header con logo GPDAN/DANBRED mejorado
-const addGPDANHeader = (pdf, titulo = 'REPORTE GPDAN') => {
+const addGPDANHeader = (pdf, titulo = 'REPORTE GPDAN', opciones = {}) => {
   const pageWidth = pdf.internal.pageSize.width;
-  const pageHeight = pdf.internal.pageSize.height;
-  const margin = 20;
-  let yPosition = 15;
+  const margin = 12;
+  let yPosition = 12;
+  const { imagenCerdo, laboratorio } = opciones;
+  const esAgd = laboratorio === 'AGD';
+  const colorLab = getColorLab(laboratorio);
 
-  // Fondo sutil para header
   pdf.setFillColor(245, 245, 245);
-  pdf.rect(0, 0, pageWidth, 45, 'F');
+  pdf.rect(0, 0, pageWidth, 48, 'F');
 
-  // Logo GPDAN/DANBRED (simulado con texto estilizado)
   pdf.setFontSize(26);
   pdf.setFont('helvetica', 'bold');
-  pdf.setTextColor(139, 21, 56); // Color bordo GPDAN
-  pdf.text('GPDAN', margin, yPosition + 8);
+  pdf.setTextColor(colorLab[0], colorLab[1], colorLab[2]);
+  pdf.text(esAgd ? 'AGD' : 'GPDAN', margin, yPosition + 8);
 
   pdf.setFontSize(18);
-  pdf.setTextColor(212, 175, 55); // Color dorado DANBRED
-  pdf.text('DANBRED', margin + 48, yPosition + 8);
+  pdf.setTextColor(212, 175, 55);
+  pdf.text('DANBRED', margin + (esAgd ? 32 : 48), yPosition + 8);
 
-  // Subtítulo
   pdf.setFontSize(9);
   pdf.setFont('helvetica', 'normal');
   pdf.setTextColor(80, 80, 80);
   pdf.text('Argentina - Sistema de Gestión de Laboratorio', margin, yPosition + 15);
 
-  // Línea decorativa doble
-  pdf.setDrawColor(139, 21, 56);
+  if (imagenCerdo?.dataUrl) {
+    const maxW = 36;
+    const maxH = 26;
+    const aspect = imagenCerdo.width / imagenCerdo.height;
+    let w = maxW;
+    let h = maxW / aspect;
+    if (h > maxH) {
+      h = maxH;
+      w = maxH * aspect;
+    }
+    pdf.addImage(imagenCerdo.dataUrl, 'JPEG', pageWidth - margin - w, 8, w, h);
+  }
+
+  pdf.setDrawColor(colorLab[0], colorLab[1], colorLab[2]);
   pdf.setLineWidth(1.5);
   pdf.line(margin, yPosition + 22, pageWidth - margin, yPosition + 22);
   pdf.setLineWidth(0.5);
   pdf.line(margin, yPosition + 24, pageWidth - margin, yPosition + 24);
 
-  // Título del documento
-  pdf.setFontSize(13);
+  pdf.setFontSize(12);
   pdf.setFont('helvetica', 'bold');
-  pdf.setTextColor(139, 21, 56);
-  pdf.text(titulo, margin, yPosition + 33);
+  pdf.setTextColor(colorLab[0], colorLab[1], colorLab[2]);
+  pdf.text(titulo, margin, yPosition + 34);
 
-  return yPosition + 45; // Retorna la posición Y donde continuar
+  return yPosition + 48;
 };
 
-// Mantener las demás funciones del archivo original...
-// (Para brevedad, solo muestro la función mejorada de guía de pedidos)
-
-export const generateGuiaPedidosDia = async (pedidos, fecha = new Date()) => {
+export const generateGuiaPedidosDia = async (pedidos, fecha = new Date(), laboratorio = 'GPDAN') => {
   const pdf = new jsPDF();
-
-  // Configuración
   const pageWidth = pdf.internal.pageSize.width;
   const pageHeight = pdf.internal.pageSize.height;
   const margin = 12;
+  const colorLab = getColorLab(laboratorio);
+  const pedidosParaReporte = filtrarPedidosPorLaboratorio(pedidos, laboratorio);
+  const imagenCerdo = await loadImageAsJpeg(getImagenCerdoDelDia(fecha));
 
-  // Usar directamente los pedidos pasados como argumento (ya vienen filtrados por el dashboard)
-  const pedidosParaReporte = pedidos;
-
-  // Función helper para convertir cualquier fecha a objeto Date
-  function convertirFechaADate(fecha) {
-    if (!fecha) return null;
+  function convertirFechaADate(fechaValor) {
+    if (!fechaValor) return null;
 
     try {
       let fechaObj;
 
-      // Si es un timestamp de Firebase
-      if (fecha.toDate && typeof fecha.toDate === 'function') {
-        fechaObj = fecha.toDate();
-      }
-      // Si es un serverTimestamp
-      else if (fecha._methodName === 'serverTimestamp') {
+      if (fechaValor.toDate && typeof fechaValor.toDate === 'function') {
+        fechaObj = fechaValor.toDate();
+      } else if (fechaValor._methodName === 'serverTimestamp') {
         fechaObj = new Date();
-      }
-      // Si es string, intentar convertir
-      else if (typeof fecha === 'string') {
-        // Si es formato YYYY-MM-DD, agregar hora para evitar problemas de zona horaria
-        if (/^\d{4}-\d{2}-\d{2}$/.test(fecha)) {
-          fechaObj = new Date(fecha + 'T00:00:00');
+      } else if (typeof fechaValor === 'string') {
+        if (/^\d{4}-\d{2}-\d{2}$/.test(fechaValor)) {
+          fechaObj = new Date(fechaValor + 'T00:00:00');
         } else {
-          fechaObj = new Date(fecha);
+          fechaObj = new Date(fechaValor);
         }
-      }
-      // Si ya es una fecha
-      else if (fecha instanceof Date) {
-        fechaObj = fecha;
-      }
-      else {
+      } else if (fechaValor instanceof Date) {
+        fechaObj = fechaValor;
+      } else {
         return null;
       }
 
-      // Verificar si la fecha es válida
       if (isNaN(fechaObj.getTime())) {
         return null;
       }
@@ -128,59 +178,56 @@ export const generateGuiaPedidosDia = async (pedidos, fecha = new Date()) => {
     }
   }
 
-  // Usar la fecha pasada como parámetro (ya viene filtrada correctamente)
-  let fechaEntregaObjetivo = fecha;
-
-  // Formatear fecha usando UTC para evitar problemas de zona horaria
-  const formatearFechaParaHeader = (fecha) => {
-    if (!fecha) return 'N/A';
-    const fechaObj = fecha instanceof Date ? fecha : new Date(fecha);
+  const formatearFechaParaHeader = (fechaValor) => {
+    if (!fechaValor) return 'N/A';
+    const fechaObj = fechaValor instanceof Date ? fechaValor : new Date(fechaValor);
     const day = fechaObj.getUTCDate().toString().padStart(2, '0');
     const month = (fechaObj.getUTCMonth() + 1).toString().padStart(2, '0');
     const year = fechaObj.getUTCFullYear();
     return `${day}/${month}/${year}`;
   };
 
-  const fechaFormateada = formatearFechaParaHeader(fechaEntregaObjetivo);
+  const fechaFormateada = formatearFechaParaHeader(fecha);
 
-  // Header mejorado con logo GPDAN/DANBRED usando la fecha de entrega objetivo
-  let yPosition = addGPDANHeader(pdf, `GUÍA DE PEDIDOS - FECHA DE ENTREGA: ${fechaFormateada}`);
+  let yPosition = addGPDANHeader(
+    pdf,
+    `GUÍA DE PEDIDOS ${laboratorio} - ENTREGA: ${fechaFormateada}`,
+    { imagenCerdo, laboratorio }
+  );
 
-  yPosition += 8;
+  yPosition += 6;
   pdf.setFontSize(13);
   pdf.setFont('helvetica', 'bold');
   pdf.setTextColor(0, 0, 0);
-  pdf.text('GUÍA DE PRODUCCIÓN DIARIA', pageWidth / 2, yPosition, { align: 'center' });
+  pdf.text(`GUÍA DE PRODUCCIÓN ${laboratorio}`, pageWidth / 2, yPosition, { align: 'center' });
 
   yPosition += 5;
   pdf.setFontSize(10);
   pdf.setFont('helvetica', 'normal');
   pdf.setTextColor(100, 100, 100);
-  pdf.text(`Fecha de Entrega: ${fechaFormateada}`, pageWidth / 2, yPosition, { align: 'center' });
+  pdf.text(`Fecha de Entrega: ${fechaFormateada}  |  Laboratorio: ${laboratorio}`, pageWidth / 2, yPosition, { align: 'center' });
 
   yPosition += 12;
 
-  // Resumen ejecutivo con fondo
   pdf.setFillColor(250, 250, 250);
   pdf.roundedRect(margin, yPosition, pageWidth - 2 * margin, 35, 2, 2, 'F');
 
   yPosition += 8;
   pdf.setFontSize(11);
   pdf.setFont('helvetica', 'bold');
-  pdf.setTextColor(139, 21, 56);
-  pdf.text('RESUMEN DEL DIA', margin + 5, yPosition);
+  pdf.setTextColor(colorLab[0], colorLab[1], colorLab[2]);
+  pdf.text(`RESUMEN DEL DIA - ${laboratorio}`, margin + 5, yPosition);
   yPosition += 8;
 
   pdf.setFontSize(9);
   pdf.setFont('helvetica', 'normal');
   pdf.setTextColor(0, 0, 0);
-  // Calcular totales detallados
+
   let totalTradicional = 0;
   let totalPoscervical = 0;
   const resumenRazasDetallado = {};
 
   pedidosParaReporte.forEach(pedido => {
-    // Manejar items si existen (aunque en la vista actual parece ser plano, prevemos items)
     const items = (pedido.items && pedido.items.length > 0) ? pedido.items : [pedido];
 
     items.forEach(item => {
@@ -202,10 +249,9 @@ export const generateGuiaPedidosDia = async (pedidos, fecha = new Date()) => {
 
   pdf.text(`Total de pedidos: ${pedidosParaReporte.length}`, margin + 8, yPosition);
   yPosition += 5;
-  pdf.text(`Total Dosis: ${totalDosis} (Tradicional: ${totalTradicional} | Poscervical: ${totalPoscervical})`, margin + 8, yPosition);
+  pdf.text(`Total Dosis ${laboratorio}: ${totalDosis} (Tradicional: ${totalTradicional} | Poscervical: ${totalPoscervical})`, margin + 8, yPosition);
   yPosition += 5;
 
-  // Generar texto de resumen por raza
   const razasTexto = Object.entries(resumenRazasDetallado)
     .map(([raza, datos]) => {
       const totalRaza = datos.tradicional + datos.poscervical;
@@ -213,38 +259,34 @@ export const generateGuiaPedidosDia = async (pedidos, fecha = new Date()) => {
     })
     .join(' | ');
 
-  const splitRazas = pdf.splitTextToSize(`Dosis por raza: ${razasTexto}`, pageWidth - (margin * 2) - 10);
+  const splitRazas = pdf.splitTextToSize(`Dosis por raza: ${razasTexto || 'sin datos'}`, pageWidth - (margin * 2) - 10);
   pdf.text(splitRazas, margin + 8, yPosition);
   yPosition += (splitRazas.length * 5) + 10;
 
-  // Lista detallada de pedidos - AGRUPADA POR PROVINCIA
   pdf.setFontSize(11);
   pdf.setFont('helvetica', 'bold');
-  pdf.setTextColor(139, 21, 56);
-  pdf.text('LISTA DETALLADA DE PEDIDOS (POR PROVINCIA):', margin, yPosition);
+  pdf.setTextColor(colorLab[0], colorLab[1], colorLab[2]);
+  pdf.text(`LISTA DETALLADA ${laboratorio} (POR PROVINCIA):`, margin, yPosition);
   yPosition += 8;
 
-  // Función para formatear la fecha para la tabla
-  const convertirFechaParaTabla = (fecha) => {
-    const d = convertirFechaADate(fecha);
+  const convertirFechaParaTabla = (fechaValor) => {
+    const d = convertirFechaADate(fechaValor);
     return d ? `${d.getDate().toString().padStart(2, '0')}/${(d.getMonth() + 1).toString().padStart(2, '0')}` : 'N/A';
   };
 
-  // Headers de tabla
   const printTableHeaders = (y) => {
-    pdf.setFillColor(139, 21, 56);
+    pdf.setFillColor(colorLab[0], colorLab[1], colorLab[2]);
     pdf.rect(margin, y, pageWidth - 2 * margin, 6, 'F');
     pdf.setFontSize(7);
     pdf.setFont('helvetica', 'bold');
     pdf.setTextColor(255, 255, 255);
 
-    // Definición de columnas
     pdf.text('N° Pedido', margin + 2, y + 4);
     pdf.text('Cliente', margin + 23, y + 4);
     pdf.text('Raza', margin + 73, y + 4);
     pdf.text('Cant.', margin + 98, y + 4);
     pdf.text('Tipo Dosis', margin + 113, y + 4);
-    pdf.text('LAB', margin + 138, y + 4); // Nueva columna LAB
+    pdf.text('LAB', margin + 138, y + 4);
     pdf.text('Total', margin + 153, y + 4);
     pdf.text('Fecha Entrega', margin + 168, y + 4);
   };
@@ -252,7 +294,6 @@ export const generateGuiaPedidosDia = async (pedidos, fecha = new Date()) => {
   printTableHeaders(yPosition);
   yPosition += 10;
 
-  // Agrupar pedidos por provincia
   const pedidosPorProvincia = {};
   pedidosParaReporte.forEach(p => {
     const provincia = (p.clienteInfo?.provincia || p.cliente?.provincia || 'SIN PROVINCIA').toUpperCase();
@@ -260,9 +301,7 @@ export const generateGuiaPedidosDia = async (pedidos, fecha = new Date()) => {
     pedidosPorProvincia[provincia].push(p);
   });
 
-  // Iterar por provincias ordenadas
   Object.keys(pedidosPorProvincia).sort().forEach(provincia => {
-    // Verificar espacio para cabecera de provincia
     if (yPosition > pageHeight - 25) {
       pdf.addPage();
       yPosition = 20;
@@ -270,7 +309,6 @@ export const generateGuiaPedidosDia = async (pedidos, fecha = new Date()) => {
       yPosition += 10;
     }
 
-    // Cabecera de Provincia
     pdf.setFillColor(230, 230, 230);
     pdf.rect(margin, yPosition - 4, pageWidth - 2 * margin, 6, 'F');
     pdf.setFontSize(8);
@@ -279,14 +317,12 @@ export const generateGuiaPedidosDia = async (pedidos, fecha = new Date()) => {
     pdf.text(`PROVINCIA: ${provincia}`, margin + 2, yPosition);
     yPosition += 6;
 
-    // Pedidos de la provincia
-    pedidosPorProvincia[provincia].forEach((pedido, index) => {
+    pedidosPorProvincia[provincia].forEach((pedido) => {
       const cliente = pedido.clienteInfo?.empresa || pedido.cliente?.empresa || 'Cliente';
       const clienteTruncado = cliente.length > 25 ? cliente.substring(0, 22) + '...' : cliente;
       const numeroPedido = getNumeroPedidoConPrefijo(pedido);
       const fechaEntrega = convertirFechaParaTabla(pedido.fechaLlegadaDeseada);
 
-      // Calcular total del pedido
       const items = (pedido.items && pedido.items.length > 0) ? pedido.items : [pedido];
       const totalPedido = items.reduce((sum, item) => sum + (parseInt(item.cantidad) || 0), 0);
 
@@ -302,11 +338,10 @@ export const generateGuiaPedidosDia = async (pedidos, fecha = new Date()) => {
         pdf.setFont('helvetica', 'normal');
         pdf.setTextColor(0, 0, 0);
 
-        // Solo mostrar datos generales del pedido en la primera línea del item
         if (itemIndex === 0) {
           pdf.text(String(numeroPedido), margin + 2, yPosition);
           pdf.text(clienteTruncado, margin + 23, yPosition);
-          pdf.text(String(totalPedido), margin + 153, yPosition); // Total del pedido
+          pdf.text(String(totalPedido), margin + 153, yPosition);
           pdf.text(String(fechaEntrega), margin + 168, yPosition);
         }
 
@@ -320,18 +355,35 @@ export const generateGuiaPedidosDia = async (pedidos, fecha = new Date()) => {
         pdf.text(String(tipo), margin + 113, yPosition);
         pdf.text(String(lab), margin + 138, yPosition);
 
-        // Línea separadora sutil
         pdf.setDrawColor(220, 220, 220);
         pdf.line(margin, yPosition + 2, pageWidth - margin, yPosition + 2);
 
         yPosition += 6;
       });
     });
-    yPosition += 4; // Espacio entre provincias
+    yPosition += 4;
   });
 
-  // Sección de notas y observaciones
-  yPosition += 8;
+  yPosition += 6;
+  if (yPosition > pageHeight - 40) {
+    pdf.addPage();
+    yPosition = 25;
+  }
+
+  pdf.setFillColor(248, 248, 248);
+  pdf.roundedRect(margin, yPosition, pageWidth - 2 * margin, 16, 1, 1, 'F');
+  pdf.setDrawColor(220, 220, 220);
+  pdf.setLineWidth(0.2);
+  pdf.roundedRect(margin, yPosition, pageWidth - 2 * margin, 16, 1, 1, 'D');
+
+  yPosition += 6;
+  pdf.setFontSize(10);
+  pdf.setFont('helvetica', 'bold');
+  pdf.setTextColor(colorLab[0], colorLab[1], colorLab[2]);
+  pdf.text(`TOTAL ${laboratorio}: ${totalDosis} dosis  |  Pedidos: ${pedidosParaReporte.length}`, margin + 5, yPosition + 4);
+
+  yPosition += 18;
+
   if (yPosition > pageHeight - 55) {
     pdf.addPage();
     yPosition = 25;
@@ -339,11 +391,10 @@ export const generateGuiaPedidosDia = async (pedidos, fecha = new Date()) => {
 
   pdf.setFontSize(11);
   pdf.setFont('helvetica', 'bold');
-  pdf.setTextColor(139, 21, 56);
+  pdf.setTextColor(colorLab[0], colorLab[1], colorLab[2]);
   pdf.text('NOTAS DE PRODUCCIÓN:', margin, yPosition);
   yPosition += 8;
 
-  // Espacio para notas manuscritas
   pdf.setFontSize(8);
   pdf.setFont('helvetica', 'normal');
   pdf.setTextColor(150, 150, 150);
@@ -366,20 +417,18 @@ export const generateGuiaPedidosDia = async (pedidos, fecha = new Date()) => {
   pdf.text('Firma:', pageWidth - margin - 45, yPosition - 6);
   pdf.line(pageWidth - margin - 40, yPosition, pageWidth - margin - 3, yPosition);
 
-  // Footer mejorado
   pdf.setFillColor(245, 245, 245);
   pdf.rect(0, pageHeight - 18, pageWidth, 18, 'F');
 
   pdf.setFontSize(7);
   pdf.setFont('helvetica', 'normal');
   pdf.setTextColor(100, 100, 100);
-  pdf.text('GPDAN Argentina - DANBRED | Guía de Producción Diaria', margin, pageHeight - 10);
+  pdf.text(`${laboratorio} - DANBRED | Guía de Producción Diaria`, margin, pageHeight - 10);
   pdf.text(`Generado: ${new Date().toLocaleString('es-AR')}`, margin, pageHeight - 5);
   pdf.text(`Página ${pdf.internal.getNumberOfPages()}`, pageWidth - margin - 18, pageHeight - 5);
 
   return pdf;
 };
 
-// Re-exportar el resto de las funciones del archivo original
 export { addGPDANHeader };
 export * from './pdfService';

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { userService, pedidoService } from '../services/firebaseService';
 import ConnectivityStatus from './ConnectivityStatus';
 import SyncNotification from './SyncNotification';
+import ManualUsuario from './ManualUsuario';
 
 const ComercialDashboard = ({ user, onLogout }) => {
   const [clientes, setClientes] = useState([]);
@@ -1269,7 +1270,9 @@ const ComercialDashboard = ({ user, onLogout }) => {
                     />
                     {clienteEditando.configPedido?.autoRepeticionHabilitada !== false ? '✅ Habilitada' : '🔒 Deshabilitada'}
                   </label>
-                  <small>Permite que el cliente active/desactive la auto-repetición de pedidos</small>
+                  <small>
+                    Permite que el cliente use "Repetir último pedido". Copia raza y dosis del último pedido; el cliente elige la fecha y confirma. No se genera solo.
+                  </small>
                 </div>
 
                 <div className="form-group">
@@ -1649,6 +1652,8 @@ const ComercialDashboard = ({ user, onLogout }) => {
           </div>
         </div>
       )}
+
+        <ManualUsuario rol="comercial" pantalla={activeTab || 'clientes'} />
     </>
   );
 };
