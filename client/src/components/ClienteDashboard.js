@@ -1,6 +1,18 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { pedidoService, notificationService, userService } from '../services/firebaseService';
+import {
+  generarPedidosAutoRepeticion,
+  fusionarPlantillaItems,
+  combinarPedidoConPlantilla,
+  itemsPedidoParaGuardar,
+  claveItem,
+  fechaPedidoKey,
+  buscarPedidoMismaFecha,
+  plantillaDelDia,
+  cfgConPlantillaDia,
+  diaDeFechaKey
+} from '../services/autoRepeticionService';
 // Solo Firebase en producción
 import { offlineService } from '../services/offlineService';
 import notificationServicePush from '../services/notificationService';
@@ -51,6 +63,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
   // Estados adicionales necesarios
   const [autoRepetir, setAutoRepetir] = useState(false);
   const [autoRepetirHabilitado, setAutoRepetirHabilitado] = useState(true); // Si comercial permite auto-repetir
+  const [plantillasDia, setPlantillasDia] = useState({}); // { jueves: [items], domingo: [items] }
   const [recordatorioTipo, setRecordatorioTipo] = useState('');
   const [repitiendoUltimo, setRepitiendoUltimo] = useState(false);
 
@@ -121,6 +134,17 @@ const ClienteDashboard = ({ user, onLogout }) => {
     return days[date.getDay()];
   };
 
+  // Plantilla de auto-repetición de cada día de llegada activo
+  const leerPlantillasDia = (cfg) =>
+    Object.fromEntries((cfg?.diasLlegadaActivos || []).filter(Boolean).map((dia) => [dia, plantillaDelDia(cfg, dia)]));
+
+  const guardarConfigPedido = async (nuevaCfg) => {
+    await userService.updateUser(user.id, { configPedido: nuevaCfg });
+    const uLocal = JSON.parse(localStorage.getItem('user')) || {};
+    localStorage.setItem('user', JSON.stringify({ ...uLocal, configPedido: nuevaCfg }));
+    setPlantillasDia(leerPlantillasDia(nuevaCfg));
+  };
+
   const validarFechaLlegada = (fecha) => {
     if (!fecha) return { ok: false, razon: 'Fecha requerida' };
 
@@ -189,7 +213,8 @@ const ClienteDashboard = ({ user, onLogout }) => {
       id: Date.now(),
       raza: currentItem.raza,
       cantidad: parseInt(currentItem.cantidad),
-      tipoDosis: currentItem.tipoDosis
+      tipoDosis: currentItem.tipoDosis,
+      autoRepetir: autoRepetir
     };
 
     setNewPedido({
@@ -292,8 +317,44 @@ const ClienteDashboard = ({ user, onLogout }) => {
       console.log('📋 Estado newPedido antes de crear:', newPedido);
       console.log('📅 fechaLlegadaDeseada específicamente:', newPedido.fechaLlegadaDeseada);
 
+      const cfg = getUserConfigSync();
+      const destinoKey = newPedido.fechaLlegadaDeseada;
+      // Cada día de llegada tiene su propia plantilla: el pedido del jueves no se mezcla con el del domingo.
+      const diaDestino = diaDeFechaKey(destinoKey);
+      const plantillaNueva = autoRepetir
+        ? fusionarPlantillaItems(plantillaDelDia(cfg, diaDestino), newPedido.items || [], { masterOn: true })
+        : plantillaDelDia(cfg, diaDestino);
+      const itemsDelPedido = autoRepetir
+        ? combinarPedidoConPlantilla(newPedido.items, plantillaNueva)
+        : itemsPedidoParaGuardar(newPedido.items);
+
+      const existente = buscarPedidoMismaFecha(pedidos, user.id, destinoKey);
+      if (autoRepetir && existente && existente.estado !== 'registrado') {
+        setMessage(`Ya hay un pedido para ${destinoKey} y ya está en laboratorio. Elegí otra fecha o pedile al lab que lo cambie.`);
+        return;
+      }
+
+      if (autoRepetir && diaDestino) {
+        const nuevaCfg = cfgConPlantillaDia({ ...cfg, autoRepetir: true }, diaDestino, plantillaNueva, {
+          observaciones: newPedido.observaciones || '',
+          fechaLlegadaDeseada: destinoKey || ''
+        });
+        await guardarConfigPedido(nuevaCfg);
+        await generarPedidosAutoRepeticion();
+      }
+
+      const pedidosActuales = autoRepetir
+        ? await pedidoService.getPedidos(user.id, 'cliente')
+        : pedidos;
+      const existenteAhora = buscarPedidoMismaFecha(pedidosActuales, user.id, destinoKey);
+      if (autoRepetir && existenteAhora && existenteAhora.estado !== 'registrado') {
+        setMessage(`Ya hay un pedido para ${destinoKey} y ya está en laboratorio. Elegí otra fecha o pedile al lab que lo cambie.`);
+        return;
+      }
+
       const pedidoData = {
         ...newPedido,
+        items: itemsDelPedido,
         clienteId: user.id,
         clienteInfo: {
           empresa: user.empresa || user.razonSocial || user.nombreFantasia || user.username,
@@ -307,42 +368,28 @@ const ClienteDashboard = ({ user, onLogout }) => {
         },
         fechaPedido: new Date(),
         estado: 'registrado',
-        numeroPedido: `PED-${Date.now()}`,
-        // Asegurar que fechaLlegadaDeseada se guarde como string YYYY-MM-DD
-        fechaLlegadaDeseada: newPedido.fechaLlegadaDeseada
+        numeroPedido: existenteAhora?.numeroPedido || existente?.numeroPedido || `PED-${Date.now()}`,
+        fechaLlegadaDeseada: destinoKey
       };
 
-      console.log('✅ Creando pedido con datos completos:', pedidoData);
-      console.log('✅ fechaLlegadaDeseada en pedidoData:', pedidoData.fechaLlegadaDeseada);
-      await pedidoService.createPedido(pedidoData);
-      setMessage('✅ Pedido creado exitosamente');
-
-      // Recargar pedidos inmediatamente
-      await fetchPedidos();
-
-      // Si auto-repeticiÃƒ³n estÃƒ¡ habilitada, guardar plantilla en el usuario
-      try {
-        if (autoRepetir) {
-          const cfg = getUserConfigSync();
-          const nuevaCfg = {
-            ...cfg,
-            autoRepetir: true,
-            plantilla: {
-              items: newPedido.items || [],
-              observaciones: newPedido.observaciones || '',
-              fechaLlegadaDeseada: newPedido.fechaLlegadaDeseada || '',
-              diaLlegada: newPedido.fechaLlegadaDeseada ? getDayKey(new Date(newPedido.fechaLlegadaDeseada)) : null
-            },
-            // Marcar Ãƒºltima generaciÃƒ³n para referencia
-            ultimaAutoRepeticion: new Date().toISOString()
-          };
-          await userService.updateUser(user.id, { configPedido: nuevaCfg });
-          const uLocal = JSON.parse(localStorage.getItem('user')) || {};
-          localStorage.setItem('user', JSON.stringify({ ...uLocal, configPedido: nuevaCfg }));
-        }
-      } catch (e2) {
-        console.warn('No se pudo guardar plantilla de auto-repeticiÃƒ³n:', e2?.message);
+      const actualizarExistente = autoRepetir && existenteAhora?.id && existenteAhora.estado === 'registrado';
+      const extras = autoRepetir ? Math.max(0, itemsDelPedido.length - (newPedido.items || []).length) : 0;
+      if (actualizarExistente) {
+        await pedidoService.updatePedido(existenteAhora.id, {
+          items: itemsDelPedido,
+          observaciones: newPedido.observaciones || existenteAhora.observaciones || ''
+        });
+        setMessage(extras > 0
+          ? `Pedido de ${destinoKey} actualizado. Se mantuvieron ${extras} ítem(s) de auto-repetición que no tocaste.`
+          : `Pedido de ${destinoKey} actualizado.`);
+      } else {
+        await pedidoService.createPedido(pedidoData);
+        setMessage(extras > 0
+          ? `Pedido creado. Se sumaron ${extras} ítem(s) que siguen en auto-repetición.`
+          : 'Pedido creado exitosamente');
       }
+
+      await fetchPedidos();
 
       // Reiniciar formulario de pedido
       setNewPedido({
@@ -375,39 +422,62 @@ const ClienteDashboard = ({ user, onLogout }) => {
     const nuevoEstado = !autoRepetir;
     setAutoRepetir(nuevoEstado);
 
-    // Guardar preferencia en el servidor
     try {
       const cfg = await getUserConfig();
-      const ultima = obtenerUltimoPedido();
-      const nuevaCfg = {
+      let nuevaCfg = {
         ...cfg,
         autoRepetir: nuevoEstado
       };
-      if (nuevoEstado && ultima?.items?.length) {
-        const fecha = ultima.fechaLlegadaDeseada || '';
-        const fechaObj = fecha
-          ? new Date(typeof fecha === 'string' && !fecha.includes('T') ? fecha + 'T00:00:00' : fecha)
-          : null;
-        nuevaCfg.plantilla = {
-          items: ultima.items,
-          observaciones: ultima.observaciones || 'Auto-repetición del último pedido',
-          fechaLlegadaDeseada: fecha,
-          diaLlegada: fechaObj && !Number.isNaN(fechaObj.getTime()) ? getDayKey(fechaObj) : (cfg.plantilla?.diaLlegada || null)
-        };
-      }
-      await userService.updateUser(user.id, { configPedido: nuevaCfg });
-      const uLocal = JSON.parse(localStorage.getItem('user')) || {};
-      localStorage.setItem('user', JSON.stringify({ ...uLocal, configPedido: nuevaCfg }));
       if (nuevoEstado) {
-        setMessage('Auto-repetición ON. Usá "Repetir último pedido", elegí la fecha y confirmá. No se genera solo.');
+        // Días sin plantilla: se arman con el último pedido de ese mismo día de la semana.
+        (nuevaCfg.diasLlegadaActivos || []).filter(Boolean).forEach((dia) => {
+          if (plantillaDelDia(nuevaCfg, dia).length) return;
+          const ultimo = obtenerUltimoPedido(dia) || obtenerUltimoPedido();
+          if (!ultimo) return;
+          nuevaCfg = cfgConPlantillaDia(nuevaCfg, dia, fusionarPlantillaItems([], ultimo.items || [], { masterOn: true }));
+        });
+      }
+      await guardarConfigPedido(nuevaCfg);
+      if (nuevoEstado) {
+        const dias = (nuevaCfg.diasLlegadaActivos || []).join(', ') || 'los días habilitados por Comercial';
+        const hayActivos = Object.values(leerPlantillasDia(nuevaCfg))
+          .some((items) => items.some((i) => i.autoRepetir !== false && i.cantidad > 0));
+        if (!hayActivos) {
+          setMessage(`Auto-repetición ON para ${dias}, pero no hay ítems. Cargá un pedido; cada ítem se puede repetir o no.`);
+        } else {
+          setMessage(`Auto-repetición ON: cada día (${dias}) repite su propio pedido todas las semanas. Si cambiás el pedido de un día, sigue así las semanas siguientes.`);
+          generarPedidosAutoRepeticion();
+        }
+      } else {
+        setMessage('Auto-repetición OFF: ya no se generan pedidos solos.');
       }
     } catch (error) {
       console.error('Error guardando preferencia de auto-repetición:', error);
     }
   };
 
-  const obtenerUltimoPedido = () => {
-    const validos = (pedidos || []).filter(p => p && !['anulado', 'cancelado'].includes(p.estado));
+  const toggleItemPlantilla = async (dia, clave) => {
+    if (!autoRepetirHabilitado || !autoRepetir) return;
+    const items = (plantillasDia[dia] || []).map((item) =>
+      claveItem(item) === clave ? { ...item, autoRepetir: item.autoRepetir === false } : item
+    );
+    try {
+      await guardarConfigPedido(cfgConPlantillaDia({ ...getUserConfigSync(), autoRepetir: true }, dia, items));
+      generarPedidosAutoRepeticion();
+      const cambiado = items.find((item) => claveItem(item) === clave);
+      const etiqueta = cambiado ? `${cambiado.raza} ${cambiado.tipoDosis}` : 'el ítem';
+      setMessage(cambiado?.autoRepetir === false
+        ? `Auto-repetición apagada para ${etiqueta} los ${dia}. Los demás ítems siguen.`
+        : `Auto-repetición prendida para ${etiqueta} los ${dia}.`);
+    } catch (error) {
+      console.error('Error actualizando ítem de auto-repetición:', error);
+      setMessage('No se pudo actualizar la auto-repetición de ese ítem.');
+    }
+  };
+
+  const obtenerUltimoPedido = (dia = null) => {
+    const validos = (pedidos || []).filter(p => p && !['anulado', 'cancelado'].includes(p.estado)
+      && (!dia || diaDeFechaKey(fechaPedidoKey(p.fechaLlegadaDeseada)) === dia));
     if (!validos.length) return null;
     return [...validos].sort((a, b) => {
       const ta = new Date(a.createdAt || a.fechaPedido || 0).getTime();
@@ -429,7 +499,8 @@ const ClienteDashboard = ({ user, onLogout }) => {
         raza: item.raza,
         cantidad: parseInt(item.cantidad, 10) || 0,
         tipoDosis: item.tipoDosis || 'tradicional',
-        agd: !!item.agd
+        agd: !!item.agd,
+        autoRepetir: autoRepetir
       }));
     const omitidos = (ultimo.items || []).length - items.length;
     if (!items.length) {
@@ -599,10 +670,12 @@ const ClienteDashboard = ({ user, onLogout }) => {
         // Verificar si el cliente tiene habilitada la auto-repetición por comercial
         const habilitado = cfg.autoRepeticionHabilitada !== false; // Por defecto true
         setAutoRepetirHabilitado(habilitado);
+        setPlantillasDia(leerPlantillasDia(cfg));
 
         // Solo activar si está habilitado Y el usuario lo activó previamente
         if (cfg.autoRepetir && habilitado) {
           setAutoRepetir(true);
+          generarPedidosAutoRepeticion();
         } else {
           setAutoRepetir(false);
         }
@@ -809,7 +882,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
                 cursor: autoRepetirHabilitado ? 'pointer' : 'not-allowed'
               }}
               disabled={!autoRepetirHabilitado}
-              title={!autoRepetirHabilitado ? 'Deshabilitado por el área comercial' : 'Habilita el botón para copiar el último pedido. Siempre hay que elegir fecha y confirmar.'}
+              title={!autoRepetirHabilitado ? 'Deshabilitado por el área comercial' : 'ON: cada ítem se puede repetir solo. Si cambiás uno, los demás siguen.'}
             >
               {autoRepetir ? 'Auto-repetición ON' : 'Auto-repetición OFF'}
               {!autoRepetirHabilitado && ' (bloqueada)'}
@@ -822,9 +895,50 @@ const ClienteDashboard = ({ user, onLogout }) => {
             >
               Repetir último pedido
             </button>
-            <p style={{ fontSize: '0.8rem', color: '#333', margin: '0 0 1rem 0', lineHeight: 1.4 }}>
-              Copia raza y dosis del último pedido. Después elegí la fecha de llegada y, si hace falta, cambiá cantidades u observaciones.
+            <p style={{ fontSize: '0.8rem', color: '#333', margin: '0 0 0.75rem 0', lineHeight: 1.4 }}>
+              {autoRepetir
+                ? `ON: cada día (${(getUserConfigSync().diasLlegadaActivos || []).join(', ') || 'habilitados'}) repite su propio pedido todas las semanas. Si modificás el pedido de un día, sigue así las semanas siguientes. El botón de abajo es para un día extra.`
+                : 'OFF: no se genera solo. Podés usar "Repetir último pedido" eligiendo fecha, o prender auto-repetición para los días de Comercial.'}
             </p>
+            {autoRepetir && (
+              <div className="plantilla-auto">
+                <h4>Ítems que se repiten</h4>
+                {Object.keys(plantillasDia).length === 0 ? (
+                  <p style={{ margin: 0 }}>Todavía no hay ítems. Cargá un pedido y marcá cuáles se repiten.</p>
+                ) : (
+                  Object.entries(plantillasDia).map(([dia, items]) => (
+                    <div key={dia} style={{ marginBottom: '0.5rem' }}>
+                      <strong style={{ textTransform: 'capitalize', display: 'block', marginBottom: '0.25rem' }}>{dia}</strong>
+                      {items.length === 0 ? (
+                        <p style={{ margin: 0, fontSize: '0.85rem' }}>Sin ítems. Cargá un pedido para este día.</p>
+                      ) : (
+                        items.map((item) => {
+                          const activo = item.autoRepetir !== false;
+                          return (
+                            <div key={claveItem(item)} className="plantilla-linea">
+                              <span>
+                                <strong style={{ textTransform: 'capitalize' }}>{item.raza}</strong>
+                                {' · '}{item.cantidad} dosis · {item.tipoDosis}
+                                {item.agd ? ' · AGD' : ''}
+                              </span>
+                              <label className="item-auto-toggle">
+                                <input
+                                  type="checkbox"
+                                  checked={activo}
+                                  onChange={() => toggleItemPlantilla(dia, claveItem(item))}
+                                  disabled={!autoRepetirHabilitado}
+                                />
+                                {activo ? 'ON' : 'OFF'}
+                              </label>
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+                  ))
+                )}
+              </div>
+            )}
 
             <div className="stats-grid">
               <div className="stat-card">
@@ -911,7 +1025,23 @@ const ClienteDashboard = ({ user, onLogout }) => {
                   </div>
                 )}
 
-                {/* InformaciÃƒ³n general del pedido */}
+                {autoRepetir && (
+                  <div
+                    className="full-width"
+                    style={{
+                      background: '#eef8f0',
+                      border: '1px solid #c3e6cb',
+                      borderRadius: '8px',
+                      padding: '0.75rem 1rem',
+                      marginBottom: '1rem',
+                      color: '#155724',
+                      fontSize: '0.9rem',
+                      lineHeight: 1.4
+                    }}
+                  >
+                    Auto-repetición ON: lo que cargues queda como pedido fijo de ese día de la semana (los otros días no cambian). Si cargás solo el ítem que cambia, los demás de ese día se suman solos. Para dejar de repetir uno, destildalo acá o en la lista de la izquierda.
+                  </div>
+                )}
                 <div className="form-group">
                   <label>
                     Fecha de Entrega {repitiendoUltimo ? '(elegí una fecha — obligatorio)' : ''}:
@@ -1070,13 +1200,30 @@ const ClienteDashboard = ({ user, onLogout }) => {
                           <span className="item-cantidad">{item.cantidad} dosis</span>
                           <span className="item-tipo">{item.tipoDosis}</span>
                         </div>
-                        <button
-                          type="button"
-                          className="btn btn-danger btn-sm"
-                          onClick={() => eliminarItem(item.id)}
-                        >
-                          X
-                        </button>
+                        <div className="item-card-actions">
+                          {autoRepetir && autoRepetirHabilitado && (
+                            <label className="item-auto-toggle" title="Si lo apagás, este ítem va en este pedido pero no se sigue copiando las semanas siguientes">
+                              <input
+                                type="checkbox"
+                                checked={item.autoRepetir !== false}
+                                onChange={() => setNewPedido({
+                                  ...newPedido,
+                                  items: newPedido.items.map((it) =>
+                                    it.id === item.id ? { ...it, autoRepetir: it.autoRepetir === false } : it
+                                  )
+                                })}
+                              />
+                              Repetir cada semana
+                            </label>
+                          )}
+                          <button
+                            type="button"
+                            className="btn btn-danger btn-sm"
+                            onClick={() => eliminarItem(item.id)}
+                          >
+                            X
+                          </button>
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -1529,17 +1676,25 @@ const ClienteDashboard = ({ user, onLogout }) => {
           </div>
         )}
 
-        {/* Modal de ConfiguraciÃƒ³n de Notificaciones */}
         {showNotificationSetup && (
-          <div className="modal-overlay">
-            <div className="modal-content notification-setup-modal">
-              <div className="modal-header">
-                <h4>Ã°Å¸"± Configurar Notificaciones</h4>
+          <div
+            className="modal-overlay notif-setup-overlay"
+            onClick={() => setShowNotificationSetup(false)}
+          >
+            <div
+              className="modal-content notification-setup-modal"
+              role="dialog"
+              aria-labelledby="notif-setup-title"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="modal-header notif-setup-header">
+                <h4 id="notif-setup-title">Configurar notificaciones</h4>
                 <button
+                  type="button"
                   className="modal-close"
+                  aria-label="Cerrar"
                   onClick={() => setShowNotificationSetup(false)}
                 >
-                  Ãƒ-
                   ×
                 </button>
               </div>
@@ -1547,63 +1702,61 @@ const ClienteDashboard = ({ user, onLogout }) => {
               <div className="notification-setup-content">
                 <div className="setup-intro">
                   <div className="setup-icon">🔔</div>
-                  <h3>¡Nunca más olvides hacer tus pedidos!</h3>
-                  <p>Habilita las notificaciones para recibir recordatorios automáticos en tu celular los días de pedido.</p>
+                  <h3>Nunca más olvides hacer tus pedidos</h3>
+                  <p>Habilitá las notificaciones para recibir recordatorios en el celular los días de pedido.</p>
                 </div>
 
                 <div className="setup-benefits">
-                  <h4>✨ Beneficios:</h4>
+                  <h4>Beneficios</h4>
                   <ul>
-                    <li>📅 Recordatorios automáticos los días Lunes, Martes y Sábado</li>
-                    <li>⏰ Notificaciones en diferentes horarios del día</li>
-                    <li>📱 Funciona incluso cuando no tienes la página abierta</li>
-                    <li>🔊 Sonido y vibración para que no las pierdas</li>
-                    <li>🔗 Acceso directo al formulario de pedidos</li>
+                    <li>Recordatorios automáticos los lunes, martes y sábados</li>
+                    <li>Avisos en distintos horarios del día</li>
+                    <li>Funciona aunque no tengas la página abierta</li>
+                    <li>Sonido y vibración para que no se pasen</li>
+                    <li>Acceso directo al formulario de pedidos</li>
                   </ul>
                 </div>
 
                 <div className="setup-instructions">
-                  <h4>📝 Instrucciones:</h4>
+                  <h4>Cómo activarlas</h4>
                   <ol>
-                    <li>Haz clic en "Habilitar Notificaciones"</li>
-                    <li>Tu navegador te pedirÃƒ¡ permiso - selecciona "Permitir"</li>
-                    <li>¡Listo! RecibirÃƒ¡s recordatorios automÃƒ¡ticamente</li>
+                    <li>Tocá el botón verde <strong>Habilitar notificaciones</strong></li>
+                    <li>El navegador va a pedir permiso: elegí <strong>Permitir</strong></li>
+                    <li>Listo: vas a recibir los recordatorios solos</li>
                   </ol>
                 </div>
 
                 <div className="setup-compatibility">
-                  <h4>Ã°Å¸"± Compatibilidad:</h4>
-                  <p>Funciona en:</p>
+                  <h4>Funciona en</h4>
                   <div className="compatibility-list">
-                    <span className="compat-item">Ã¢Å“... Chrome (Android/iOS)</span>
-                    <span className="compat-item">Ã¢Å“... Firefox (Android)</span>
-                    <span className="compat-item">Ã¢Å“... Safari (iOS 16.4+)</span>
-                    <span className="compat-item">Ã¢Å“... Edge (Android)</span>
+                    <span className="compat-item">Chrome (Android / iOS)</span>
+                    <span className="compat-item">Firefox (Android)</span>
+                    <span className="compat-item">Safari (iOS 16.4+)</span>
+                    <span className="compat-item">Edge (Android)</span>
                   </div>
                 </div>
 
-                <div className="setup-actions">
-                  <button
-                    className="btn btn-success btn-large"
-                    onClick={setupNotifications}
-                    disabled={loading}
-                  >
-                    {loading ? 'Configurando...' : 'Ã°Å¸"" Habilitar Notificaciones'}
-                  </button>
-                  <button
-                    className="btn btn-secondary"
-                    onClick={() => setShowNotificationSetup(false)}
-                  >
-                    Ahora No
-                  </button>
-                </div>
+                <p className="setup-privacy">
+                  Solo enviamos recordatorios de pedidos. Se pueden apagar cuando quieras desde la configuración del navegador.
+                </p>
+              </div>
 
-                <div className="setup-privacy">
-                  <small>
-                    Ã°Å¸"' <strong>Privacidad:</strong> Solo enviamos recordatorios de pedidos.
-                    Puedes deshabilitarlas en cualquier momento desde la configuraciÃƒ³n de tu navegador.
-                  </small>
-                </div>
+              <div className="setup-actions">
+                <button
+                  type="button"
+                  className="btn btn-success btn-large"
+                  onClick={setupNotifications}
+                  disabled={loading}
+                >
+                  {loading ? 'Configurando...' : 'Habilitar notificaciones'}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => setShowNotificationSetup(false)}
+                >
+                  Ahora no
+                </button>
               </div>
             </div>
           </div>

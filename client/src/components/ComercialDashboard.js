@@ -1271,7 +1271,7 @@ const ComercialDashboard = ({ user, onLogout }) => {
                     {clienteEditando.configPedido?.autoRepeticionHabilitada !== false ? '✅ Habilitada' : '🔒 Deshabilitada'}
                   </label>
                   <small>
-                    Permite que el cliente use "Repetir último pedido". Copia raza y dosis del último pedido; el cliente elige la fecha y confirma. No se genera solo.
+                    Si el cliente la prende, cada día de llegada repite su propio pedido todas las semanas (el jueves no se mezcla con el domingo). Si modifica el pedido de un día, sigue así las semanas siguientes. No duplica si ya hay pedido para esa fecha.
                   </small>
                 </div>
 

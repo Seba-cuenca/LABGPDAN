@@ -12,20 +12,34 @@ const ManualUsuario = ({ rol = 'cliente', pantalla = 'principal' }) => {
             titulo: 'Botones de acciones',
             contenido: [
               'Nuevo Pedido: abre el formulario para cargar raza, cantidad de dosis y tipo (tradicional / postcervical).',
-              'Repetir último pedido: copia raza, dosis y tipo del último pedido. No se envía solo: tenés que elegir la fecha de llegada, revisar cantidades u observaciones si hace falta, y tocar Crear Pedido.',
-              'Auto-repetición ON/OFF: si Comercial la habilitó, podés repetir el último pedido con el botón. El sistema no arma el pedido solo: siempre elegís fecha y confirmás.',
-              'Si el botón está bloqueado, Comercial todavía no habilitó la auto-repetición para tu cuenta.',
+              'Repetir último pedido: es UNA sola vez, para un día extra. Copia raza y dosis, elegís fecha y confirmás. No deja nada programado.',
+              'Auto-repetición ON / OFF: es el automático semanal. No es lo mismo que "Repetir último pedido". Cómo usarlo está en la sección de abajo.',
+              'Si Auto-repetición está bloqueada, Comercial todavía no la habilitó para tu cuenta.',
               'Habilitar Notificaciones: pide permiso al navegador para recordatorios de pedido en el celular.'
+            ]
+          },
+          {
+            titulo: 'Auto-repetición (cómo funciona)',
+            contenido: [
+              'ON: el sistema arma solo el pedido todas las semanas, en los días que Comercial te habilitó (ej. domingo y miércoles). OFF: no se genera nada solo.',
+              'Se copia por ÍTEM, no el pedido entero. Yorkshire, Duroc y Landrace se prenden o se apagan por separado.',
+              'Ejemplo: tu pedido habitual es Yorkshire 100 + Duroc 50. La semana que viene necesitás Yorkshire 80 y el mismo Duroc. Cargás solo Yorkshire 80. El pedido sale Yorkshire 80 + Duroc 50. Duroc sigue las semanas siguientes.',
+              'En la izquierda ves "Ítems que se repiten". Ahí cada línea tiene ON/OFF. Si apagás Duroc, Yorkshire sigue y Duroc deja de copiarse.',
+              'En el formulario, cada ítem tiene "Repetir cada semana". Destildalo si ese ítem va solo en este pedido y no querés que se siga copiando.',
+              'Para cortar TODO: Auto-repetición OFF. Los pedidos que ya se generaron y el laboratorio todavía no tomó siguen ahí; no se siguen creando semanas nuevas.',
+              'Si el pedido de esa fecha ya está en laboratorio, no se modifica solo. Pedile al lab el cambio o elegí otra fecha.',
+              'La observación "Auto-repetición" es el automático. "Repetición del último pedido" es el botón de un día extra. No son lo mismo.'
             ]
           },
           {
             titulo: 'Cómo armar un pedido',
             contenido: [
               '1. Elegí la raza (solo las que Comercial te habilitó).',
-              '2. Ingresá cantidad de dosis y el tipo.',
+              '2. Ingresá cantidad de dosis y el tipo (tradicional o post-cervical).',
               '3. Agregar Item: podés sumar varias razas en el mismo pedido.',
-              '4. Elegí fecha de llegada (solo días permitidos y con la anticipación mínima).',
-              '5. Confirmá el pedido.',
+              '4. Con auto-repetición ON, tildá o destildá "Repetir cada semana" en cada ítem.',
+              '5. Elegí fecha de llegada (solo días permitidos y con la anticipación mínima).',
+              '6. Confirmá. Si auto-repetición está ON y cargás solo el ítem que cambia, los demás se suman solos a ese pedido y siguen las semanas siguientes.',
               'El sistema respeta días de llegada y horas de anticipación que configuró Comercial.'
             ]
           },
@@ -58,7 +72,7 @@ const ManualUsuario = ({ rol = 'cliente', pantalla = 'principal' }) => {
               'Generar Guía GPDAN (PDF): PDF de ítems sin tilde AGD (laboratorio GPDAN).',
               'Generar Guía AGD (PDF): PDF de ítems con tilde AGD (empresa socia).',
               'Un pedido mixto se parte: cada ítem va a su guía.',
-              'Procesado y Enviado: cierra registrados y en viaje (pasan a recibido / cerrado).',
+              'Procesado y Enviado: cierra registrados y en viaje HASTA la fecha de la guía (o hoy). Los pedidos a futuro (ej. domingo si hoy es viernes) no se tocan.',
               'Exportar Pedidos del Día (CSV): planilla del período filtrado.'
             ]
           },
@@ -67,8 +81,17 @@ const ManualUsuario = ({ rol = 'cliente', pantalla = 'principal' }) => {
             contenido: [
               'Cada tarjeta muestra cliente, razas, dosis y si es GPDAN, AGD o MIXTO.',
               'Podés cambiar estado, anular o ver detalle del pedido.',
-              'Agregar Animal / Listado de Animales: ficha de padrillos del laboratorio.',
-              'Auto-repetición: la confirma el cliente (elige fecha). Acá no se crean pedidos solos.'
+              'Agregar Animal / Listado de Animales: ficha de padrillos del laboratorio.'
+            ]
+          },
+          {
+            titulo: 'Auto-repetición (qué hace el sistema)',
+            contenido: [
+              'Si el cliente la dejó ON, al abrir esta pantalla se arman solos los pedidos de las próximas semanas, en los días que Comercial le habilitó. No duplica si ya hay pedido para esa fecha.',
+              'Copia por ÍTEM, no el pedido entero. El cliente puede cambiar Yorkshire y dejar Duroc; el automático sigue con Duroc y la nueva cantidad de Yorkshire.',
+              'Los automáticos salen con observación "Auto-repetición" y estado registrado. "Repetición del último pedido" es un botón manual del cliente, una sola vez.',
+              'Si el cliente cambia un ítem y el pedido sigue en registrado, el sistema actualiza esos pedidos futuros. Si ya lo tomó el laboratorio, no se pisa: hay que editarlo a mano.',
+              'No prendas ni apagues la auto-repetición desde acá. Eso lo maneja el cliente (si Comercial se la habilitó). Si un cliente dice que "solo se repitió una vez", suele ser que usó el botón de un día extra o que dejó Auto-repetición OFF.'
             ]
           }
         ]
@@ -95,8 +118,18 @@ const ManualUsuario = ({ rol = 'cliente', pantalla = 'principal' }) => {
               'Estado: Todos, Registrados o En Viaje.',
               'Guía por Día / Semana / Mes: elige el período del PDF.',
               'Generar Guía GPDAN / AGD: un PDF por laboratorio según la tilde de cada ítem.',
-              'Procesado y Enviado: cierra registrados y en viaje.',
+              'Procesado y Enviado: cierra registrados y en viaje hasta la fecha seleccionada. No cierra pedidos futuros.',
               'Exportar CSV: planilla del día o período filtrado.'
+            ]
+          },
+          {
+            titulo: 'Auto-repetición',
+            contenido: [
+              'Al abrir Gestión de Pedidos se generan los automáticos de los clientes que la tienen ON, ítem por ítem, sin duplicar fechas.',
+              'El cliente decide qué raza se copia. Si cambia un ítem, los demás siguen. Comercial solo habilita o bloquea la función; no arma las cantidades.',
+              'Observación "Auto-repetición" = automático semanal. "Repetición del último pedido" = un día extra cargado a mano.',
+              'Pedidos futuros todavía registrados se actualizan si el cliente cambia un ítem. Los que ya están en laboratorio no se tocan solos.',
+              'Si un cliente pide cortar o prender el automático, eso se hace en su panel (o Comercial le habilita / bloquea la función).'
             ]
           }
         ]
@@ -169,6 +202,14 @@ const ManualUsuario = ({ rol = 'cliente', pantalla = 'principal' }) => {
               'Eliminar: baja lógica (pide motivo).',
               'El CUIT se muestra destacado para identificar la granja.'
             ]
+          },
+          {
+            titulo: 'Auto-repetición del cliente',
+            contenido: [
+              'Comercial habilita o bloquea la función en Configuración de Pedidos. El cliente la prende o apaga y elige qué ítems se copian.',
+              'No es "copiar el último pedido entero". Cada raza/dosis se repite o no por separado.',
+              'Los días, la anticipación y las razas permitidas las define Comercial. Las cantidades las define el cliente con una plantilla de ítems por cada día de llegada.'
+            ]
           }
         ]
       },
@@ -219,12 +260,23 @@ const ManualUsuario = ({ rol = 'cliente', pantalla = 'principal' }) => {
           {
             titulo: 'Configuración de Pedidos (modal)',
             contenido: [
-              'Habilitar auto-repetición: permite que el cliente use el botón "Repetir último pedido".',
-              'El cliente copia raza y dosis del último pedido, elige la fecha (días habilitados) y confirma. No se genera solo.',
+              'Habilitar auto-repetición: le permite al cliente prenderla. Si está deshabilitada, el botón del cliente queda bloqueado.',
+              'Eso NO copia el pedido entero. El cliente elige qué ítem se repite. Si la semana que viene cambia Yorkshire, Duroc sigue si lo dejó ON.',
+              'Días, anticipación y razas permitidas las define Comercial. Las cantidades las arma el cliente (lista "Ítems que se repiten").',
               'Anticipación mínima por día: horas de aviso según el día de llegada.',
-              'Días permitidos: qué días puede pedir / recibir (ej. miércoles y domingo).',
+              'Días permitidos: qué días puede pedir / recibir (ej. miércoles y domingo). Ahí es donde cae el automático.',
               'Razas permitidas: Yorkshire, Duroc y/o Landrace.',
               'Guardar Cambios: aplica la configuración. Cancelar: cierra sin guardar.'
+            ]
+          },
+          {
+            titulo: 'Cómo explicarle la auto-repetición al cliente',
+            contenido: [
+              'Hay dos botones distintos. "Repetir último pedido" = una vez, elige fecha y confirma. Auto-repetición ON = todas las semanas, hasta que la apague.',
+              'Con Auto-repetición ON no hace falta cargar de nuevo Yorkshire y Duroc cada semana. Si cambia uno, carga solo ese; el otro se suma solo y sigue.',
+              'Para dejar de repetir una raza: la apaga en "Ítems que se repiten", a la izquierda. Para cortar todo: Auto-repetición OFF.',
+              'Si dice que "solo se repitió una vez", casi siempre usó el botón de un día extra o apagó el automático. No hace falta que Comercial le vuelva a prender nada si él mismo lo dejó OFF.',
+              'Comercial no debe prender el ON del cliente sin avisarle: eso le crea pedidos solos en los días habilitados.'
             ]
           }
         ]

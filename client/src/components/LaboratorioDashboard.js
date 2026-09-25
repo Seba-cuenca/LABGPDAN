@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { pedidoService, notificationService, userService, animalService } from '../services/firebaseService';
+import { generarPedidosAutoRepeticion } from '../services/autoRepeticionService';
 // Solo Firebase en producción
 import { generatePedidoPDF, generateReportesPDF, generateAnimalFichaPDF } from '../services/pdfService';
 import { generateGuiaPedidosDia } from '../services/pdfServiceMejorado';
@@ -29,6 +30,20 @@ const getPedidoItems = (pedido) => {
 
 const tipoDosisNorm = (tipo) =>
   String(tipo || '').toLowerCase().includes('pos') ? 'postcervical' : 'tradicional';
+
+const fechaPedidoKey = (valor) => {
+  if (!valor) return '';
+  if (typeof valor === 'string' && /^\d{4}-\d{2}-\d{2}/.test(valor)) {
+    return valor.slice(0, 10);
+  }
+  let d = null;
+  if (valor instanceof Date) d = valor;
+  else if (typeof valor.toDate === 'function') d = valor.toDate();
+  else if (typeof valor.seconds === 'number') d = new Date(valor.seconds * 1000);
+  else d = new Date(valor);
+  if (!d || Number.isNaN(d.getTime())) return '';
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
 
 const crearResumenLab = () => ({
   pedidos: 0,
@@ -282,6 +297,14 @@ const LaboratorioDashboard = ({ user, onLogout }) => {
     };
   }, []);
 
+  useEffect(() => {
+    generarPedidosAutoRepeticion();
+    const intervaloAuto = setInterval(() => {
+      generarPedidosAutoRepeticion();
+    }, 3 * 60 * 60 * 1000);
+    return () => clearInterval(intervaloAuto);
+  }, []);
+
   // Restaurar listeners de Firebase (admin/lab ve todos los pedidos)
   const setupFirebaseListeners = async () => {
     // Cargar usuarios para filtrar por clientes activos
@@ -326,8 +349,8 @@ const LaboratorioDashboard = ({ user, onLogout }) => {
     );
   }
 
-  // La auto-repetición la confirma el cliente (botón "Repetir último pedido" + fecha).
-  // No se generan pedidos solos al abrir el laboratorio.
+  // La auto-repetición corre al abrir laboratorio/admin: copia los ítems
+  // marcados para repetir, en cada día habilitado por Comercial, sin duplicar.
 
   const fetchReportes = async () => {
     try {
@@ -1056,12 +1079,28 @@ Email: ${remitente}`;
       const estadosEnViaje = ['en_viaje', 'enviado', 'entregado'];
       const estadosACerrar = [...estadosEnLab, ...estadosEnViaje];
 
-      const pedidosAProcesar = pedidos.filter(p =>
-        estadosACerrar.includes(p.estado) && p.pedidoCerrado !== true
-      );
+      const hoy = fechaPedidoKey(new Date());
+      const fechaLimite = hoy;
+
+      const pedidosAProcesar = pedidos.filter(p => {
+        if (!estadosACerrar.includes(p.estado) || p.pedidoCerrado === true) return false;
+        const llegada = fechaPedidoKey(p.fechaLlegadaDeseada);
+        if (!llegada) return false;
+        return llegada <= fechaLimite;
+      });
+
+      const omitidosFuturos = pedidos.filter(p => {
+        if (!estadosACerrar.includes(p.estado) || p.pedidoCerrado === true) return false;
+        const llegada = fechaPedidoKey(p.fechaLlegadaDeseada);
+        return !llegada || llegada > fechaLimite;
+      }).length;
 
       if (pedidosAProcesar.length === 0) {
-        setMessage('No hay pedidos pendientes de procesar ni en viaje para cerrar');
+        setMessage(
+          omitidosFuturos > 0
+            ? `No hay pedidos hasta ${fechaLimite}. Se dejaron ${omitidosFuturos} pedido(s) a futuro sin tocar.`
+            : 'No hay pedidos pendientes de procesar ni en viaje para cerrar'
+        );
         return;
       }
 
@@ -1069,10 +1108,11 @@ Email: ${remitente}`;
       const cantidadEnViaje = pedidosAProcesar.filter(p => estadosEnViaje.includes(p.estado)).length;
 
       const confirmar = window.confirm(
-        `¿Cerrar ${pedidosAProcesar.length} pedidos?\n\n` +
+        `¿Cerrar ${pedidosAProcesar.length} pedidos hasta ${fechaLimite}?\n\n` +
         `• ${cantidadEnLab} en laboratorio (registrados)\n` +
-        `• ${cantidadEnViaje} en viaje / ya salieron del laboratorio\n\n` +
-        `Se marcan como RECIBIDOS y CERRADOS. No se espera confirmación del cliente.`
+        `• ${cantidadEnViaje} en viaje / ya salieron del laboratorio\n` +
+        (omitidosFuturos > 0 ? `• ${omitidosFuturos} a futuro NO se tocan (ej. domingo)\n\n` : '\n') +
+        `Se marcan como RECIBIDOS y CERRADOS. Los pedidos con llegada posterior (ej. domingo si hoy es jueves) no se tocan.`
       );
 
       if (!confirmar) return;
@@ -1083,8 +1123,10 @@ Email: ${remitente}`;
 
       for (let i = 0; i < pedidosAProcesar.length; i += CHUNK) {
         const chunk = pedidosAProcesar.slice(i, i + CHUNK);
-        const resultados = await Promise.allSettled(chunk.map(pedido =>
-          pedidoService.updatePedido(pedido.id || pedido._id, {
+        const resultados = await Promise.allSettled(chunk.map(pedido => {
+          const llegada = fechaPedidoKey(pedido.fechaLlegadaDeseada);
+          if (!llegada || llegada > fechaLimite) return Promise.resolve();
+          return pedidoService.updatePedido(pedido.id || pedido._id, {
             estado: 'recibido',
             fechaProcesamiento: pedido.fechaProcesamiento || new Date(),
             fechaEntrega: new Date(),
@@ -1095,8 +1137,8 @@ Email: ${remitente}`;
             autoEntregado: true,
             requiereConfirmacion: false,
             observacionesRecepcion: 'Cerrado desde laboratorio. El cliente no confirma recepción.'
-          })
-        ));
+          });
+        }));
 
         procesados += resultados.filter(r => r.status === 'fulfilled').length;
         errores += resultados.filter(r => r.status === 'rejected').length;
@@ -1105,7 +1147,8 @@ Email: ${remitente}`;
       await fetchPedidos();
 
       setMessage(
-        `Procesamiento completado: ${procesados} pedidos cerrados` +
+        `Procesamiento completado: ${procesados} pedidos cerrados hasta ${fechaLimite}` +
+        `${omitidosFuturos > 0 ? `. ${omitidosFuturos} a futuro sin tocar` : ''}` +
         `${errores > 0 ? `, ${errores} errores` : ''}`
       );
 
@@ -2381,6 +2424,9 @@ Email: ${remitente}`;
                   >
                     ✅ Procesado y Enviado (Registrados y En Viaje)
                   </button>
+                  <p style={{ fontSize: '0.8rem', color: '#666', margin: '0 0 0.5rem' }}>
+                    Cierra solo pedidos con llegada hasta hoy. Domingo y fechas futuras no se tocan.
+                  </p>
                   <button
                     className="btn btn-success"
                     onClick={exportarGuiaPedidosCSV}

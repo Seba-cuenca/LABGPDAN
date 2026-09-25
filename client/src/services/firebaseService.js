@@ -314,6 +314,7 @@ export const pedidoService = {
               items: data.items || [],
               observaciones: data.observaciones || '',
               estado: data.estado || 'registrado',
+              pedidoCerrado: data.pedidoCerrado === true,
               fechaPedido: data.fechaPedido?.toDate ? data.fechaPedido.toDate() : data.fechaPedido,
               fechaLlegadaDeseada: data.fechaLlegadaDeseada, // Mantener como string YYYY-MM-DD
               createdAt: data.createdAt?.toDate ? data.createdAt.toDate() : data.createdAt,
