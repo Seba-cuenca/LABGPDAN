@@ -28,3 +28,6 @@ logs/
 
 # Misc
 coverage/
+
+# Builds empaquetados para subida manual a Hostinger
+*.zip
