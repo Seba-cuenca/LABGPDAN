@@ -14,7 +14,7 @@ import org.robolectric.RobolectricTestRunner
 /** Renders the main screen with sample data. Run `./gradlew recordRoborazziDebug` to write the PNG. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34], qualifiers = "w411dp-h1400dp-xxhdpi")
+@Config(sdk = [34], qualifiers = "es-rES-w411dp-h1400dp-xxhdpi")
 class MainScreenScreenshotTest {
 
     @Test
@@ -36,7 +36,31 @@ class MainScreenScreenshotTest {
 
         captureRoboImage("build/screenshots/main-screen.png") {
             SecurityTheme {
-                AppListScreen(results = results, onAppClick = {}, onTipsClick = {}, onRefresh = {})
+                AppListScreen(
+                    results = results,
+                    onAppClick = {},
+                    onTipsClick = {},
+                    onRefresh = {},
+                    watchEnabled = true,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun watchScreen() {
+        captureRoboImage("build/screenshots/watch-screen.png") {
+            SecurityTheme {
+                WatchScreen(
+                    enabled = true,
+                    busy = false,
+                    lastCheck = 1_791_633_000_000L,
+                    canNotify = true,
+                    onToggle = {},
+                    onCheckNow = {},
+                    onOpenNotificationSettings = {},
+                    onBack = {},
+                )
             }
         }
     }

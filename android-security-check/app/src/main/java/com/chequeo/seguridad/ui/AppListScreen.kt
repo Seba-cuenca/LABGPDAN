@@ -47,6 +47,8 @@ fun AppListScreen(
     onAppClick: (RiskAssessment) -> Unit,
     onTipsClick: () -> Unit,
     onRefresh: () -> Unit,
+    watchEnabled: Boolean = false,
+    onWatchClick: () -> Unit = {},
 ) {
     var showAll by rememberSaveable { mutableStateOf(false) }
 
@@ -79,6 +81,7 @@ fun AppListScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item { SummaryCard(results) }
+            item { WatchStatusCard(watchEnabled, onWatchClick) }
             item { ScopeCard() }
             val impostors = results.filter { RiskFlag.GROK_IMPOSTOR in it.flags }
             if (impostors.isNotEmpty()) {
@@ -115,6 +118,37 @@ fun AppListScreen(
 }
 
 @Composable
+private fun WatchStatusCard(enabled: Boolean, onClick: () -> Unit) {
+    Card(
+        onClick = onClick,
+        colors = CardDefaults.cardColors(
+            containerColor = if (enabled) Color(0xFFE8F5E9) else MaterialTheme.colorScheme.surface,
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    if (enabled) "Vigilancia activada" else "Vigilancia desactivada",
+                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                Text(
+                    if (enabled) {
+                        "Le avisaremos si aparece una app de riesgo alto."
+                    } else {
+                        "Actívela para recibir avisos de apps nuevas de riesgo alto."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            Text("›", style = MaterialTheme.typography.headlineMedium)
+        }
+    }
+}
+
+@Composable
 private fun ScopeCard() {
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
@@ -125,6 +159,7 @@ private fun ScopeCard() {
             Text("✓ Busca en su teléfono apps sospechosas y permisos peligrosos.")
             Text("✓ Le lleva a los Ajustes de Android para que usted quite esos permisos.")
             Text("✓ Le ayuda a desinstalar una app; Android siempre le pedirá confirmar.")
+            Text("✓ Si activa la vigilancia, le avisa cuando aparece una app o un permiso de riesgo alto.")
             Spacer(Modifier.padding(2.dp))
             Text("Qué NO puede hacer", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
             Text("✗ No puede detener ni bloquear los códigos de WhatsApp que le llegan: los pide otra persona desde su propio teléfono.")
