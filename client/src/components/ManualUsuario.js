@@ -234,9 +234,12 @@ const ManualUsuario = ({ rol = 'cliente', pantalla = 'principal' }) => {
             titulo: 'Configuración',
             contenido: [
               'Tipo de Gráfico: barras, líneas o circular.',
-              'Datos a Mostrar: pedidos/dosis por cliente, raza, mes, laboratorio (GPDAN vs AGD) o satisfacción.',
-              'Filtrar por semana, Desde / Hasta, Cliente o Laboratorio: recorta los datos. La semana completa Desde y Hasta (lunes a domingo).',
-              'Generar Gráfico: dibuja con la configuración elegida.',
+              'Datos a Mostrar: arranca en Dosis por cliente. También dosis por raza, semana, mes o laboratorio (GPDAN vs AGD), cantidad de pedidos o satisfacción.',
+              'Filtrar fechas por: Fecha de llegada deseada (la misma que usa la guía de pedidos) o Fecha en que se cargó el pedido.',
+              'Filtrar por semana, Desde / Hasta, Cliente, Raza, Laboratorio o Estado: recorta los datos. La semana completa Desde y Hasta (lunes a domingo).',
+              'Raza y Laboratorio cuentan solo las dosis de esa raza o laboratorio, no el pedido entero.',
+              'Debajo del título se lee qué filtros están activos y cuántos pedidos entran.',
+              'El gráfico se actualiza solo al cambiar un filtro; Generar Gráfico lo vuelve a dibujar.',
               'Exportar CSV: baja la tabla del gráfico.'
             ]
           }

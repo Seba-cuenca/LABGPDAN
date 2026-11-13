@@ -4215,6 +4215,12 @@ textarea:focus {
   color: var(--gpdan-gray);
 }
 
+.grafico-descripcion {
+  margin: 0 0 0.75rem 0;
+  font-size: 0.85rem;
+  color: var(--gpdan-gray);
+}
+
 .grafico-stats span {
   background: white;
   padding: 0.3rem 0.6rem;

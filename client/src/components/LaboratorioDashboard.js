@@ -60,6 +60,49 @@ const rangoDeSemanaISO = (valor) => {
   return { desde: fechaPedidoKey(lunes), hasta: fechaPedidoKey(domingo) };
 };
 
+// "2026-11-13" -> "2026-W46" (semana ISO, lunes a domingo)
+const semanaISODe = (fechaKey) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(fechaKey || '');
+  if (!m) return '';
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  const dia = d.getUTCDay() || 7;
+  d.setUTCDate(d.getUTCDate() + 4 - dia);
+  const inicioAnio = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+  const semana = Math.ceil(((d - inicioAnio) / 86400000 + 1) / 7);
+  return `${d.getUTCFullYear()}-W${String(semana).padStart(2, '0')}`;
+};
+
+// "2026-11-13" -> "13/11"
+const fechaCorta = (fechaKey) => (fechaKey ? `${fechaKey.slice(8, 10)}/${fechaKey.slice(5, 7)}` : '');
+
+const ESTADOS_GRAFICO = {
+  registrado: 'Registrado',
+  en_viaje: 'En viaje',
+  recibido: 'Recibido'
+};
+
+const grupoEstadoGrafico = (pedido) => {
+  if (pedido.estado === 'recibido' || pedido.pedidoCerrado === true) return 'recibido';
+  if (['en_viaje', 'enviado', 'entregado'].includes(pedido.estado)) return 'en_viaje';
+  return 'registrado';
+};
+
+// Título y unidad de cada gráfico
+const GRAFICOS_DISPONIBLES = {
+  'dosis-por-cliente': { titulo: 'Dosis por cliente', unidad: 'dosis', grupo: 'cliente' },
+  'dosis-por-raza': { titulo: 'Dosis por raza', unidad: 'dosis', grupo: 'raza' },
+  'dosis-por-semana': { titulo: 'Dosis por semana', unidad: 'dosis', grupo: 'semana' },
+  'dosis-por-mes': { titulo: 'Dosis por mes', unidad: 'dosis', grupo: 'mes' },
+  'dosis-por-laboratorio': { titulo: 'Dosis GPDAN vs AGD', unidad: 'dosis', grupo: 'laboratorio' },
+  'raza-por-laboratorio': { titulo: 'Dosis por raza y laboratorio', unidad: 'dosis', grupo: 'raza y laboratorio' },
+  'pedidos-por-cliente': { titulo: 'Pedidos por cliente', unidad: 'pedidos', grupo: 'cliente' },
+  'pedidos-por-raza': { titulo: 'Pedidos por raza', unidad: 'pedidos', grupo: 'raza' },
+  'pedidos-por-estado': { titulo: 'Pedidos por estado', unidad: 'pedidos', grupo: 'estado' },
+  'pedidos-por-mes': { titulo: 'Pedidos por mes', unidad: 'pedidos', grupo: 'mes' },
+  'pedidos-por-laboratorio': { titulo: 'Pedidos GPDAN vs AGD', unidad: 'pedidos', grupo: 'laboratorio' },
+  'satisfaccion-por-cliente': { titulo: 'Satisfacción por cliente', unidad: '%', grupo: 'cliente' }
+};
+
 const crearResumenLab = () => ({
   pedidos: 0,
   dosis: 0,
@@ -163,7 +206,8 @@ const LaboratorioDashboard = ({ user, onLogout }) => {
   // Estados para gráficos personalizados
   const [graficoConfig, setGraficoConfig] = useState({
     tipo: 'barras',
-    datos: 'pedidos-por-cliente',
+    datos: 'dosis-por-cliente',
+    fechaBase: 'llegada',
     periodo: 'mes',
     filtroSemana: '',
     filtroFechaDesde: '',
@@ -1402,14 +1446,19 @@ Email: ${remitente}`;
       return;
     }
 
-    let pedidosFiltrados = [...pedidos];
+    // Los anulados/cancelados no cuentan en ningún gráfico
+    let pedidosFiltrados = pedidos.filter(p => !['anulado', 'cancelado'].includes(p.estado));
 
-    // Aplicar filtros
+    // Fecha que manda: llegada deseada (igual que la guía de pedidos) o fecha en que se cargó
+    const fechaDe = (p) => graficoConfig.fechaBase === 'pedido'
+      ? fechaPedidoKey(p.fechaPedido || p.createdAt)
+      : fechaPedidoKey(p.fechaLlegadaDeseada);
+
     const desde = graficoConfig.filtroFechaDesde;
     const hasta = graficoConfig.filtroFechaHasta;
     if (desde || hasta) {
       pedidosFiltrados = pedidosFiltrados.filter(p => {
-        const fecha = fechaPedidoKey(p.fechaPedido || p.createdAt);
+        const fecha = fechaDe(p);
         if (!fecha) return false;
         if (desde && fecha < desde) return false;
         if (hasta && fecha > hasta) return false;
@@ -1423,52 +1472,53 @@ Email: ${remitente}`;
       );
     }
 
-    if (graficoConfig.filtroRaza) {
-      pedidosFiltrados = pedidosFiltrados.filter(p => {
-        if (p.items && p.items.length > 0) {
-          return p.items.some(item => item.raza === graficoConfig.filtroRaza);
-        }
-        return p.raza === graficoConfig.filtroRaza;
-      });
-    }
-
     if (graficoConfig.filtroEstado) {
-      pedidosFiltrados = pedidosFiltrados.filter(p => p.estado === graficoConfig.filtroEstado);
+      pedidosFiltrados = pedidosFiltrados.filter(p =>
+        grupoEstadoGrafico(p) === graficoConfig.filtroEstado
+      );
     }
 
-    const itemsDePedido = (pedido) => {
-      const items = getPedidoItems(pedido);
-      if (!graficoConfig.filtroLaboratorio) return items;
-      const quiereAgd = graficoConfig.filtroLaboratorio === 'AGD';
-      return items.filter(item => !!item.agd === quiereAgd);
-    };
+    // Raza y laboratorio filtran renglones: solo se cuentan las dosis que cumplen
+    const itemsDePedido = (pedido) => getPedidoItems(pedido).filter(item => {
+      if (graficoConfig.filtroRaza && item.raza !== graficoConfig.filtroRaza) return false;
+      if (graficoConfig.filtroLaboratorio) {
+        const quiereAgd = graficoConfig.filtroLaboratorio === 'AGD';
+        if (!!item.agd !== quiereAgd) return false;
+      }
+      return true;
+    });
 
-    if (graficoConfig.filtroLaboratorio) {
+    if (graficoConfig.filtroRaza || graficoConfig.filtroLaboratorio) {
       pedidosFiltrados = pedidosFiltrados.filter(p => itemsDePedido(p).length > 0);
     }
 
+    const dosisDe = (p) => itemsDePedido(p).reduce((sum, item) => sum + item.cantidad, 0);
+    const clienteDe = (p) => p.clienteInfo?.empresa || p.cliente?.empresa || 'Cliente';
+    const nombreRaza = (raza) => raza ? raza.charAt(0).toUpperCase() + raza.slice(1) : 'N/A';
+    const mesDe = (p) => (fechaDe(p) || '').slice(0, 7); // YYYY-MM, ordena bien
+
     let datos = {};
+    let ordenCronologico = false;
 
     switch (graficoConfig.datos) {
       case 'pedidos-por-cliente':
         pedidosFiltrados.forEach(p => {
-          const cliente = p.clienteInfo?.empresa || p.cliente?.empresa || 'Cliente';
+          const cliente = clienteDe(p);
           datos[cliente] = (datos[cliente] || 0) + 1;
         });
         break;
 
       case 'dosis-por-cliente':
         pedidosFiltrados.forEach(p => {
-          const cliente = p.clienteInfo?.empresa || p.cliente?.empresa || 'Cliente';
-          const totalDosis = itemsDePedido(p).reduce((sum, item) => sum + item.cantidad, 0);
-          datos[cliente] = (datos[cliente] || 0) + totalDosis;
+          const cliente = clienteDe(p);
+          datos[cliente] = (datos[cliente] || 0) + dosisDe(p);
         });
         break;
 
       case 'pedidos-por-raza':
         pedidosFiltrados.forEach(p => {
-          itemsDePedido(p).forEach(item => {
-            datos[item.raza] = (datos[item.raza] || 0) + 1;
+          new Set(itemsDePedido(p).map(item => nombreRaza(item.raza))).forEach(raza => {
+            datos[raza] = (datos[raza] || 0) + 1;
           });
         });
         break;
@@ -1476,59 +1526,64 @@ Email: ${remitente}`;
       case 'dosis-por-raza':
         pedidosFiltrados.forEach(p => {
           itemsDePedido(p).forEach(item => {
-            datos[item.raza] = (datos[item.raza] || 0) + item.cantidad;
+            const raza = nombreRaza(item.raza);
+            datos[raza] = (datos[raza] || 0) + item.cantidad;
           });
         });
         break;
 
       case 'pedidos-por-estado':
         pedidosFiltrados.forEach(p => {
-          const estado = getEstadoTexto(p.estado);
+          const estado = ESTADOS_GRAFICO[grupoEstadoGrafico(p)];
           datos[estado] = (datos[estado] || 0) + 1;
         });
         break;
 
       case 'pedidos-por-mes':
+        ordenCronologico = true;
         pedidosFiltrados.forEach(p => {
-          const fecha = new Date(p.fechaPedido || p.createdAt);
-          const mes = `${fecha.getMonth() + 1}/${fecha.getFullYear()}`;
-          datos[mes] = (datos[mes] || 0) + 1;
+          const mes = mesDe(p);
+          if (mes) datos[mes] = (datos[mes] || 0) + 1;
         });
         break;
 
       case 'dosis-por-mes':
+        ordenCronologico = true;
         pedidosFiltrados.forEach(p => {
-          const fecha = new Date(p.fechaPedido || p.createdAt);
-          const mes = `${fecha.getMonth() + 1}/${fecha.getFullYear()}`;
-          const totalDosis = itemsDePedido(p).reduce((sum, item) => sum + item.cantidad, 0);
-          datos[mes] = (datos[mes] || 0) + totalDosis;
+          const mes = mesDe(p);
+          if (mes) datos[mes] = (datos[mes] || 0) + dosisDe(p);
+        });
+        break;
+
+      case 'dosis-por-semana':
+        ordenCronologico = true;
+        pedidosFiltrados.forEach(p => {
+          const semana = semanaISODe(fechaDe(p));
+          if (semana) datos[semana] = (datos[semana] || 0) + dosisDe(p);
         });
         break;
 
       case 'dosis-por-laboratorio':
-        datos.GPDAN = 0;
-        datos.AGD = 0;
         pedidosFiltrados.forEach(p => {
-          getPedidoItems(p).forEach(item => {
-            datos[item.agd ? 'AGD' : 'GPDAN'] += item.cantidad;
+          itemsDePedido(p).forEach(item => {
+            const lab = item.agd ? 'AGD' : 'GPDAN';
+            datos[lab] = (datos[lab] || 0) + item.cantidad;
           });
         });
         break;
 
       case 'pedidos-por-laboratorio':
-        datos.GPDAN = 0;
-        datos.AGD = 0;
         pedidosFiltrados.forEach(p => {
-          const items = getPedidoItems(p);
-          if (items.some(item => !item.agd)) datos.GPDAN += 1;
-          if (items.some(item => item.agd)) datos.AGD += 1;
+          const items = itemsDePedido(p);
+          if (items.some(item => !item.agd)) datos.GPDAN = (datos.GPDAN || 0) + 1;
+          if (items.some(item => item.agd)) datos.AGD = (datos.AGD || 0) + 1;
         });
         break;
 
       case 'raza-por-laboratorio':
         pedidosFiltrados.forEach(p => {
-          getPedidoItems(p).forEach(item => {
-            const key = `${item.raza} ${item.agd ? 'AGD' : 'GPDAN'}`;
+          itemsDePedido(p).forEach(item => {
+            const key = `${nombreRaza(item.raza)} ${item.agd ? 'AGD' : 'GPDAN'}`;
             datos[key] = (datos[key] || 0) + item.cantidad;
           });
         });
@@ -1547,29 +1602,57 @@ Email: ${remitente}`;
         datos = {};
     }
 
-    // Convertir a formato para grÃƒ¡fico
-    const labels = Object.keys(datos).sort();
-    const values = labels.map(label => datos[label]);
+    // Períodos en orden de calendario; el resto, de mayor a menor
+    const claves = Object.keys(datos);
+    const ordenadas = ordenCronologico
+      ? claves.sort()
+      : claves.sort((a, b) => datos[b] - datos[a] || a.localeCompare(b));
+    const values = ordenadas.map(clave => datos[clave]);
+    const labels = ordenadas.map(clave => {
+      if (/^\d{4}-\d{2}$/.test(clave)) return `${clave.slice(5)}/${clave.slice(0, 4)}`;
+      if (/^\d{4}-W\d{2}$/.test(clave)) {
+        const rango = rangoDeSemanaISO(clave);
+        return `Sem ${Number(clave.slice(6))} (${fechaCorta(rango.desde)} al ${fechaCorta(rango.hasta)})`;
+      }
+      return clave;
+    });
 
-    if (values.length === 0) {
-      setDatosGrafico({
-        labels: [],
-        values: [],
-        total: 0,
-        promedio: 0,
-        maximo: 0,
-        minimo: 0
-      });
-      return;
+    // Texto que explica qué se está mirando
+    const info = GRAFICOS_DISPONIBLES[graficoConfig.datos] || { titulo: graficoConfig.datos, unidad: '', grupo: '' };
+    const partes = [];
+    if (graficoConfig.datos !== 'satisfaccion-por-cliente') {
+      const queFecha = graficoConfig.fechaBase === 'pedido' ? 'Cargados' : 'Llegada';
+      const fmt = (k) => `${fechaCorta(k)}/${k.slice(0, 4)}`;
+      if (desde && hasta) partes.push(`${queFecha} del ${fmt(desde)} al ${fmt(hasta)}`);
+      else if (desde) partes.push(`${queFecha} desde el ${fmt(desde)}`);
+      else if (hasta) partes.push(`${queFecha} hasta el ${fmt(hasta)}`);
+      else partes.push('Todas las fechas');
+      if (graficoConfig.filtroCliente) {
+        const c = clientes.find(x => x.id === graficoConfig.filtroCliente);
+        partes.push(c?.empresa || c?.razonSocial || c?.username || 'Cliente elegido');
+      }
+      if (graficoConfig.filtroRaza) partes.push(`Raza ${nombreRaza(graficoConfig.filtroRaza)}`);
+      if (graficoConfig.filtroLaboratorio) partes.push(`Solo ${graficoConfig.filtroLaboratorio}`);
+      if (graficoConfig.filtroEstado) partes.push(ESTADOS_GRAFICO[graficoConfig.filtroEstado]);
+      partes.push(`${pedidosFiltrados.length} pedido${pedidosFiltrados.length === 1 ? '' : 's'}`);
+    } else {
+      partes.push('Según quejas registradas; no usa los filtros');
     }
 
+    const total = values.reduce((sum, val) => sum + val, 0);
     setDatosGrafico({
       labels,
       values,
-      total: values.reduce((sum, val) => sum + val, 0),
-      promedio: Math.round(values.reduce((sum, val) => sum + val, 0) / values.length),
-      maximo: Math.max(...values),
-      minimo: Math.min(...values)
+      titulo: info.titulo,
+      unidad: info.unidad,
+      grupo: info.grupo,
+      descripcion: partes.join(' · '),
+      // Un pedido con varias razas aparece en varias barras: el total real es la cantidad de pedidos
+      totalMostrado: info.unidad === 'pedidos' ? pedidosFiltrados.length : total,
+      total,
+      promedio: values.length ? Math.round(total / values.length) : 0,
+      maximo: values.length ? Math.max(...values) : 0,
+      minimo: values.length ? Math.min(...values) : 0
     });
   };
 
@@ -1595,12 +1678,17 @@ Email: ${remitente}`;
   const exportarGrafico = () => {
     if (!datosGrafico) return;
 
+    const celda = (v) => {
+      const t = String(v ?? '');
+      return /[",;\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+    };
+    const encabezado = datosGrafico.unidad === '%' ? 'Satisfaccion %' : (datosGrafico.unidad || 'Valor');
     const csvContent = [
-      ['CategorÃƒ­a', 'Valor'],
+      [datosGrafico.grupo || 'Categoria', encabezado],
       ...datosGrafico.labels.map((label, index) => [label, datosGrafico.values[index]])
-    ].map(row => row.join(',')).join('');
+    ].map(row => row.map(celda).join(',')).join('\n');
 
-    const blob = new Blob([csvContent], { type: 'text/csv' });
+    const blob = new Blob(['﻿' + csvContent], { type: 'text/csv;charset=utf-8' });
     const url = window.URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -4204,17 +4292,30 @@ Email: ${remitente}`;
                       value={graficoConfig.datos}
                       onChange={(e) => setGraficoConfig({ ...graficoConfig, datos: e.target.value })}
                     >
-                      <option value="pedidos-por-cliente">Pedidos por Cliente</option>
-                      <option value="dosis-por-cliente">Dosis por Cliente</option>
-                      <option value="pedidos-por-raza">Pedidos por Raza</option>
-                      <option value="dosis-por-raza">Dosis por Raza</option>
-                      <option value="pedidos-por-estado">Pedidos por Estado</option>
-                      <option value="pedidos-por-mes">Pedidos por Mes</option>
-                      <option value="dosis-por-mes">Dosis por Mes</option>
-                      <option value="dosis-por-laboratorio">Dosis GPDAN vs AGD</option>
-                      <option value="pedidos-por-laboratorio">Pedidos GPDAN vs AGD</option>
-                      <option value="raza-por-laboratorio">Raza por Laboratorio</option>
-                      <option value="satisfaccion-por-cliente">Satisfacción por Cliente</option>
+                      <optgroup label="Cantidad de dosis">
+                        {Object.entries(GRAFICOS_DISPONIBLES)
+                          .filter(([, info]) => info.unidad === 'dosis')
+                          .map(([valor, info]) => <option key={valor} value={valor}>{info.titulo}</option>)}
+                      </optgroup>
+                      <optgroup label="Cantidad de pedidos">
+                        {Object.entries(GRAFICOS_DISPONIBLES)
+                          .filter(([, info]) => info.unidad === 'pedidos')
+                          .map(([valor, info]) => <option key={valor} value={valor}>{info.titulo}</option>)}
+                      </optgroup>
+                      <optgroup label="Otros">
+                        <option value="satisfaccion-por-cliente">Satisfacción por cliente</option>
+                      </optgroup>
+                    </select>
+                  </div>
+
+                  <div className="config-group">
+                    <label>Filtrar fechas por:</label>
+                    <select
+                      value={graficoConfig.fechaBase}
+                      onChange={(e) => setGraficoConfig({ ...graficoConfig, fechaBase: e.target.value })}
+                    >
+                      <option value="llegada">Fecha de llegada deseada</option>
+                      <option value="pedido">Fecha en que se cargó el pedido</option>
                     </select>
                   </div>
 
@@ -4279,6 +4380,7 @@ Email: ${remitente}`;
                       <option value="yorkshire">Yorkshire</option>
                       <option value="duroc">Duroc</option>
                       <option value="landrace">Landrace</option>
+                      <option value="hybrid">Hybrid</option>
                     </select>
                   </div>
 
@@ -4300,9 +4402,9 @@ Email: ${remitente}`;
                       onChange={(e) => setGraficoConfig({ ...graficoConfig, filtroEstado: e.target.value })}
                     >
                       <option value="">Todos los estados</option>
-                      <option value="registrado">Pedidos Registrados</option>
-                      <option value="en_viaje">Pedidos en Viaje</option>
-                      <option value="recibido">Pedidos Recibidos</option>
+                      <option value="registrado">Registrados (sin enviar)</option>
+                      <option value="en_viaje">En viaje</option>
+                      <option value="recibido">Recibidos por el cliente</option>
                     </select>
                   </div>
                 </div>
@@ -4312,22 +4414,29 @@ Email: ${remitente}`;
               {datosGrafico ? (
                 <div className="grafico-container">
                   <div className="grafico-header">
-                    <h4>
-                      {graficoConfig.datos.replace(/-/g, ' ').replace(/\b\w/g, l => l.toUpperCase())}
-                    </h4>
-                    <div className="grafico-stats">
-                      <span>Total: {datosGrafico.total}</span>
-                      <span>Promedio: {datosGrafico.promedio}</span>
-                      <span>Máximo: {datosGrafico.maximo}</span>
-                      <span>Mínimo: {datosGrafico.minimo}</span>
-                    </div>
+                    <h4>{datosGrafico.titulo}</h4>
+                    <p className="grafico-descripcion">{datosGrafico.descripcion}</p>
+                    {datosGrafico.unidad === '%' ? (
+                      <div className="grafico-stats">
+                        <span>Promedio: {datosGrafico.promedio}%</span>
+                        <span>Máximo: {datosGrafico.maximo}%</span>
+                        <span>Mínimo: {datosGrafico.minimo}%</span>
+                      </div>
+                    ) : (
+                      <div className="grafico-stats">
+                        <span>Total: {datosGrafico.totalMostrado} {datosGrafico.unidad}</span>
+                        <span>Promedio por {datosGrafico.grupo}: {datosGrafico.promedio}</span>
+                        <span>Máximo: {datosGrafico.maximo}</span>
+                        <span>Mínimo: {datosGrafico.minimo}</span>
+                      </div>
+                    )}
                   </div>
 
                   {datosGrafico.labels.length === 0 ? (
                     <div className="no-grafico">
                       <div className="no-grafico-content">
-                        <h4>Sin datos en el período</h4>
-                        <p>No hay pedidos entre las fechas elegidas. Probá otra semana o ampliá el rango desde–hasta.</p>
+                        <h4>Sin datos</h4>
+                        <p>No hay pedidos con estos filtros. Probá otra semana, ampliá el rango desde–hasta o sacá algún filtro.</p>
                       </div>
                     </div>
                   ) : (
@@ -4364,9 +4473,11 @@ Email: ${remitente}`;
                         <div className="circular-chart">
                           <svg viewBox="0 0 200 200" className="circular-svg">
                             {datosGrafico.labels.map((label, index) => {
+                              const circunferencia = 502.65;
                               const valor = datosGrafico.values[index];
-                              const porcentaje = (valor / datosGrafico.total) * 100;
-                              const angulo = (porcentaje / 100) * 360;
+                              const largo = datosGrafico.total ? (valor / datosGrafico.total) * circunferencia : 0;
+                              const previos = datosGrafico.values.slice(0, index).reduce((s, v) => s + v, 0);
+                              const inicio = datosGrafico.total ? (previos / datosGrafico.total) * circunferencia : 0;
                               const color = `hsl(${(index * 360 / datosGrafico.labels.length)}, 70%, 50%)`;
 
                               return (
@@ -4378,8 +4489,8 @@ Email: ${remitente}`;
                                     fill="none"
                                     stroke={color}
                                     strokeWidth="20"
-                                    strokeDasharray={`${(angulo / 360) * 502.65} 502.65`}
-                                    strokeDashoffset={`${-index * (502.65 / datosGrafico.labels.length)}`}
+                                    strokeDasharray={`${largo} ${circunferencia}`}
+                                    strokeDashoffset={`${-inicio}`}
                                     transform="rotate(-90 100 100)"
                                   />
                                 </g>
@@ -4438,8 +4549,8 @@ Email: ${remitente}`;
                             stroke="var(--gpdan-primary)"
                             strokeWidth="3"
                             points={datosGrafico.values.map((valor, index) => {
-                              const x = 40 + (index * (340 / (datosGrafico.values.length - 1)));
-                              const y = 160 - ((valor / datosGrafico.maximo) * 120);
+                              const x = 40 + (datosGrafico.values.length > 1 ? index * (340 / (datosGrafico.values.length - 1)) : 170);
+                              const y = 160 - (datosGrafico.maximo ? (valor / datosGrafico.maximo) * 120 : 0);
                               return `${x},${y}`;
                             }).join(' ')}
                           />
@@ -4448,16 +4559,16 @@ Email: ${remitente}`;
                           <polygon
                             fill="url(#lineGradient)"
                             points={`40,160 ${datosGrafico.values.map((valor, index) => {
-                              const x = 40 + (index * (340 / (datosGrafico.values.length - 1)));
-                              const y = 160 - ((valor / datosGrafico.maximo) * 120);
+                              const x = 40 + (datosGrafico.values.length > 1 ? index * (340 / (datosGrafico.values.length - 1)) : 170);
+                              const y = 160 - (datosGrafico.maximo ? (valor / datosGrafico.maximo) * 120 : 0);
                               return `${x},${y}`;
-                            }).join(' ')} ${40 + ((datosGrafico.values.length - 1) * (340 / (datosGrafico.values.length - 1)))},160`}
+                            }).join(' ')} ${datosGrafico.values.length > 1 ? 380 : 210},160`}
                           />
 
                           {/* Puntos */}
                           {datosGrafico.values.map((valor, index) => {
-                            const x = 40 + (index * (340 / (datosGrafico.values.length - 1)));
-                            const y = 160 - ((valor / datosGrafico.maximo) * 120);
+                            const x = 40 + (datosGrafico.values.length > 1 ? index * (340 / (datosGrafico.values.length - 1)) : 170);
+                            const y = 160 - (datosGrafico.maximo ? (valor / datosGrafico.maximo) * 120 : 0);
 
                             return (
                               <g key={index}>
@@ -4482,7 +4593,7 @@ Email: ${remitente}`;
 
                           {/* Etiquetas del eje X */}
                           {datosGrafico.labels.map((label, index) => {
-                            const x = 40 + (index * (340 / (datosGrafico.labels.length - 1)));
+                            const x = 40 + (datosGrafico.values.length > 1 ? index * (340 / (datosGrafico.values.length - 1)) : 170);
                             return (
                               <text
                                 key={index}
@@ -4507,21 +4618,23 @@ Email: ${remitente}`;
                     <table className="tabla-datos">
                       <thead>
                         <tr>
-                          <th>Categoría</th>
-                          <th>Valor</th>
-                          <th>Porcentaje</th>
+                          <th>{datosGrafico.grupo ? datosGrafico.grupo.charAt(0).toUpperCase() + datosGrafico.grupo.slice(1) : 'Categoría'}</th>
+                          <th>{datosGrafico.unidad === '%' ? 'Satisfacción' : datosGrafico.unidad === 'dosis' ? 'Dosis' : 'Pedidos'}</th>
+                          <th>{datosGrafico.unidad === '%' ? '' : '% del total'}</th>
                         </tr>
                       </thead>
                       <tbody>
                         {datosGrafico.labels.map((label, index) => {
                           const valor = datosGrafico.values[index];
-                          const porcentaje = Math.round((valor / datosGrafico.total) * 100);
+                          const porcentaje = datosGrafico.totalMostrado
+                            ? Math.round((valor / datosGrafico.totalMostrado) * 100)
+                            : 0;
 
                           return (
                             <tr key={label}>
                               <td>{label}</td>
-                              <td>{valor}</td>
-                              <td>{porcentaje}%</td>
+                              <td>{datosGrafico.unidad === '%' ? `${valor}%` : valor}</td>
+                              <td>{datosGrafico.unidad === '%' ? '' : `${porcentaje}%`}</td>
                             </tr>
                           );
                         })}
