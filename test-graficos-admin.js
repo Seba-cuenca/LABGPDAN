@@ -88,7 +88,8 @@ const verificarTiposDatos = () => {
 // 4. Verificar filtros disponibles
 const verificarFiltros = () => {
   const filtrosDisponibles = [
-    { campo: 'fecha', descripcion: 'Filtrar desde una fecha específica' },
+    { campo: 'semana', descripcion: 'Filtrar por semana (lunes a domingo)' },
+    { campo: 'desde-hasta', descripcion: 'Filtrar por rango de fechas desde y hasta' },
     { campo: 'cliente', descripcion: 'Filtrar por cliente específico' },
     { campo: 'raza', descripcion: 'Filtrar por tipo de raza (Yorkshire, Duroc, Landrace)' },
     { campo: 'estado', descripcion: 'Filtrar por estado del pedido' }

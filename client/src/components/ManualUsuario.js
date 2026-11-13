@@ -235,7 +235,7 @@ const ManualUsuario = ({ rol = 'cliente', pantalla = 'principal' }) => {
             contenido: [
               'Tipo de Gráfico: barras, líneas o circular.',
               'Datos a Mostrar: pedidos/dosis por cliente, raza, mes, laboratorio (GPDAN vs AGD) o satisfacción.',
-              'Filtrar desde Fecha / Cliente / Laboratorio: recorta los datos.',
+              'Filtrar por semana, Desde / Hasta, Cliente o Laboratorio: recorta los datos. La semana completa Desde y Hasta (lunes a domingo).',
               'Generar Gráfico: dibuja con la configuración elegida.',
               'Exportar CSV: baja la tabla del gráfico.'
             ]

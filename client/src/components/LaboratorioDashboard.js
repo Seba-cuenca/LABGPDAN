@@ -45,6 +45,21 @@ const fechaPedidoKey = (valor) => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
+const rangoDeSemanaISO = (valor) => {
+  const match = /^(\d{4})-W(\d{2})$/.exec(valor || '');
+  if (!match) return null;
+  const year = Number(match[1]);
+  const week = Number(match[2]);
+  if (week < 1 || week > 53) return null;
+  const cuatroEnero = new Date(year, 0, 4);
+  const dia = cuatroEnero.getDay() || 7;
+  const lunes = new Date(cuatroEnero);
+  lunes.setDate(cuatroEnero.getDate() - dia + 1 + (week - 1) * 7);
+  const domingo = new Date(lunes);
+  domingo.setDate(lunes.getDate() + 6);
+  return { desde: fechaPedidoKey(lunes), hasta: fechaPedidoKey(domingo) };
+};
+
 const crearResumenLab = () => ({
   pedidos: 0,
   dosis: 0,
@@ -150,7 +165,9 @@ const LaboratorioDashboard = ({ user, onLogout }) => {
     tipo: 'barras',
     datos: 'pedidos-por-cliente',
     periodo: 'mes',
-    filtroFecha: '',
+    filtroSemana: '',
+    filtroFechaDesde: '',
+    filtroFechaHasta: '',
     filtroCliente: '',
     filtroRaza: '',
     filtroEstado: '',
@@ -1388,11 +1405,15 @@ Email: ${remitente}`;
     let pedidosFiltrados = [...pedidos];
 
     // Aplicar filtros
-    if (graficoConfig.filtroFecha) {
-      const fechaFiltro = new Date(graficoConfig.filtroFecha);
+    const desde = graficoConfig.filtroFechaDesde;
+    const hasta = graficoConfig.filtroFechaHasta;
+    if (desde || hasta) {
       pedidosFiltrados = pedidosFiltrados.filter(p => {
-        const fechaPedido = new Date(p.fechaPedido || p.createdAt);
-        return fechaPedido >= fechaFiltro;
+        const fecha = fechaPedidoKey(p.fechaPedido || p.createdAt);
+        if (!fecha) return false;
+        if (desde && fecha < desde) return false;
+        if (hasta && fecha > hasta) return false;
+        return true;
       });
     }
 
@@ -1530,14 +1551,45 @@ Email: ${remitente}`;
     const labels = Object.keys(datos).sort();
     const values = labels.map(label => datos[label]);
 
+    if (values.length === 0) {
+      setDatosGrafico({
+        labels: [],
+        values: [],
+        total: 0,
+        promedio: 0,
+        maximo: 0,
+        minimo: 0
+      });
+      return;
+    }
+
     setDatosGrafico({
       labels,
       values,
       total: values.reduce((sum, val) => sum + val, 0),
-      promedio: values.length > 0 ? Math.round(values.reduce((sum, val) => sum + val, 0) / values.length) : 0,
+      promedio: Math.round(values.reduce((sum, val) => sum + val, 0) / values.length),
       maximo: Math.max(...values),
       minimo: Math.min(...values)
     });
+  };
+
+  const aplicarFiltroSemana = (valor) => {
+    if (!valor) {
+      setGraficoConfig(prev => ({
+        ...prev,
+        filtroSemana: '',
+        filtroFechaDesde: '',
+        filtroFechaHasta: ''
+      }));
+      return;
+    }
+    const rango = rangoDeSemanaISO(valor);
+    setGraficoConfig(prev => ({
+      ...prev,
+      filtroSemana: valor,
+      filtroFechaDesde: rango?.desde || '',
+      filtroFechaHasta: rango?.hasta || ''
+    }));
   };
 
   const exportarGrafico = () => {
@@ -4167,11 +4219,38 @@ Email: ${remitente}`;
                   </div>
 
                   <div className="config-group">
-                    <label>Filtrar desde Fecha:</label>
+                    <label>Filtrar por semana:</label>
+                    <input
+                      type="week"
+                      value={graficoConfig.filtroSemana}
+                      onChange={(e) => aplicarFiltroSemana(e.target.value)}
+                    />
+                  </div>
+
+                  <div className="config-group">
+                    <label>Desde:</label>
                     <input
                       type="date"
-                      value={graficoConfig.filtroFecha}
-                      onChange={(e) => setGraficoConfig({ ...graficoConfig, filtroFecha: e.target.value })}
+                      value={graficoConfig.filtroFechaDesde}
+                      onChange={(e) => setGraficoConfig({
+                        ...graficoConfig,
+                        filtroSemana: '',
+                        filtroFechaDesde: e.target.value
+                      })}
+                    />
+                  </div>
+
+                  <div className="config-group">
+                    <label>Hasta:</label>
+                    <input
+                      type="date"
+                      value={graficoConfig.filtroFechaHasta}
+                      min={graficoConfig.filtroFechaDesde || undefined}
+                      onChange={(e) => setGraficoConfig({
+                        ...graficoConfig,
+                        filtroSemana: '',
+                        filtroFechaHasta: e.target.value
+                      })}
                     />
                   </div>
 
@@ -4244,6 +4323,15 @@ Email: ${remitente}`;
                     </div>
                   </div>
 
+                  {datosGrafico.labels.length === 0 ? (
+                    <div className="no-grafico">
+                      <div className="no-grafico-content">
+                        <h4>Sin datos en el período</h4>
+                        <p>No hay pedidos entre las fechas elegidas. Probá otra semana o ampliá el rango desde–hasta.</p>
+                      </div>
+                    </div>
+                  ) : (
+                  <>
                   {/* Gráfico Visual */}
                   <div className="grafico-visual">
                     {graficoConfig.tipo === 'barras' && (
@@ -4440,6 +4528,8 @@ Email: ${remitente}`;
                       </tbody>
                     </table>
                   </div>
+                  </>
+                  )}
                 </div>
               ) : (
                 <div className="no-grafico">
