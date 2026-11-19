@@ -1940,13 +1940,14 @@ Email: ${remitente}`;
 
     const celda = (v) => {
       const t = String(v ?? '');
-      return /[",;\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+      return /[";\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
     };
     const encabezado = datosGrafico.unidad === '%' ? 'Satisfaccion %' : (datosGrafico.unidad || 'Valor');
-    const csvContent = [
+    // Separador ';' (y la línea sep=;) para que Excel en español lo abra en columnas
+    const csvContent = 'sep=;\n' + [
       [datosGrafico.grupo || 'Categoria', encabezado],
       ...datosGrafico.labels.map((label, index) => [label, datosGrafico.values[index]])
-    ].map(row => row.map(celda).join(',')).join('\n');
+    ].map(row => row.map(celda).join(';')).join('\n');
 
     const blob = new Blob(['﻿' + csvContent], { type: 'text/csv;charset=utf-8' });
     const url = window.URL.createObjectURL(blob);
