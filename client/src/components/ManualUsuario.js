@@ -146,6 +146,16 @@ const ManualUsuario = ({ rol = 'cliente', pantalla = 'principal' }) => {
             ]
           },
           {
+            titulo: 'Resumen y gráficos',
+            contenido: [
+              'Todos los números usan el historial completo, incluidos los pedidos recibidos y cerrados.',
+              'Días entre carga y llegada: cuántos días antes se carga, en promedio, un pedido respecto de la llegada que pide.',
+              'Estados de Pedidos: registrados, en viaje y recibidos / cerrados.',
+              'Pedidos por Mes: los últimos 12 meses, según la fecha de carga.',
+              'Pedidos Recientes: los últimos 10 cargados.'
+            ]
+          },
+          {
             titulo: 'Botones',
             contenido: [
               'Generar Reporte PDF: descarga el informe del período con totales, clientes y separación GPDAN / AGD.',
@@ -236,11 +246,21 @@ const ManualUsuario = ({ rol = 'cliente', pantalla = 'principal' }) => {
               'Tipo de Gráfico: barras, líneas o circular.',
               'Datos a Mostrar: arranca en Dosis por cliente. También dosis por raza, semana, mes o laboratorio (GPDAN vs AGD), cantidad de pedidos o satisfacción.',
               'Filtrar fechas por: Fecha de llegada deseada (la misma que usa la guía de pedidos) o Fecha en que se cargó el pedido.',
-              'Filtrar por semana, Desde / Hasta, Cliente, Raza, Laboratorio o Estado: recorta los datos. La semana completa Desde y Hasta (lunes a domingo).',
+              'Filtrar por semanas: marcá una o varias semanas (de domingo a sábado), aunque no sean seguidas. Cada una muestra cuántos pedidos y dosis tiene. "Todas" marca todas y "Limpiar" las saca.',
+              'Cada semana lleva su número: la semana 1 es la que contiene el 1 de enero. Por ejemplo, Sem 46 = domingo 8/11 al sábado 14/11 y Sem 47 = domingo 15/11 al sábado 21/11 de 2026.',
+              'Semanas y Desde / Hasta van juntos: al marcar semanas, Desde y Hasta se completan solos (del domingo de la primera al sábado de la última); al elegir Desde / Hasta, se marcan solas las semanas que tocan ese rango y cada una cuenta entera, de domingo a sábado (por ejemplo, Hasta un lunes 16/11 incluye toda la semana hasta el sábado 21/11).',
+              'La lista de semanas respeta Cliente, Raza, Laboratorio y Estado: muestra los pedidos y dosis que después aparecen en el gráfico.',
+              'Si marcás semanas salteadas, el gráfico cuenta solo esas semanas aunque Desde / Hasta muestre el período completo.',
+              'Arriba del gráfico aparece "Dosis por semana y raza": una barra por cada semana, partida en colores por raza, y una tabla con las dosis de cada raza, el total y los pedidos de cada semana.',
+              'Colores fijos de la granja: Duroc (DD) bordó, Landrace (LL) celeste y Yorkshire (YY) naranja.',
+              'Debajo aparece "Dosis por cliente y raza": cada cliente con sus dosis de cada raza. Para ver una sola raza por cliente (por ejemplo, solo Yorkshire), elegila en "Filtrar por Raza".',
+              'Al elegir una raza aparece "Solo clientes que compran únicamente esta raza": deja solo los clientes que, en el período y filtros elegidos, no pidieron ninguna otra raza (por ejemplo, los que piden solo Yorkshire).',
+              'Cliente, Raza, Laboratorio o Estado: recortan los datos.',
               'Raza y Laboratorio cuentan solo las dosis de esa raza o laboratorio, no el pedido entero.',
               'Debajo del título se lee qué filtros están activos y cuántos pedidos entran.',
               'El gráfico se actualiza solo al cambiar un filtro; Generar Gráfico lo vuelve a dibujar.',
-              'Exportar CSV: baja la tabla del gráfico.'
+              'Exportar CSV: baja la tabla del gráfico.',
+              'Excel: clientes × raza × semana: baja en un solo archivo todos los clientes, con una fila por cliente, semana y raza (dosis y pedidos), respetando los filtros elegidos. Se abre directo en Excel.'
             ]
           }
         ]

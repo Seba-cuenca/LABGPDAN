@@ -904,7 +904,7 @@ export const generateReportesPDF = async (reportes) => {
   yPosition += 8;
   pdf.text(`Total de Dosis: ${reportes.resumen.totalDosis}`, 30, yPosition);
   yPosition += 8;
-  pdf.text(`Tiempo Promedio de Entrega: ${reportes.resumen.tiempoPromedioEntrega} días`, 30, yPosition);
+  pdf.text(`Días promedio entre carga y llegada: ${reportes.resumen.tiempoPromedioEntrega}`, 30, yPosition);
   
   yPosition += 20;
 

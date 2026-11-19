@@ -4215,6 +4215,95 @@ textarea:focus {
   color: var(--gpdan-gray);
 }
 
+/* Selección de varias semanas en Gráficos Personalizados */
+.semanas-acciones {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-bottom: 0.4rem;
+  font-size: 0.8rem;
+  color: var(--gpdan-gray);
+}
+
+.semanas-acciones span {
+  flex: 1;
+}
+
+.semanas-btn {
+  padding: 0.2rem 0.6rem;
+  font-size: 0.8rem;
+  border: 1px solid #ddd;
+  border-radius: 4px;
+  background: white;
+  color: var(--gpdan-primary);
+  cursor: pointer;
+}
+
+.semanas-btn:disabled {
+  color: #aaa;
+  cursor: default;
+}
+
+.semanas-lista {
+  max-height: 220px;
+  overflow-y: auto;
+  border: 2px solid #ddd;
+  border-radius: 4px;
+  padding: 0.25rem;
+}
+
+.config-group .semana-opcion {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0.35rem 0.4rem;
+  border-radius: 4px;
+  font-weight: 400;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.config-group .semana-opcion:hover {
+  background: #f6f0f2;
+}
+
+.config-group .semana-opcion.activa {
+  background: #f3e6ea;
+}
+
+.config-group .semana-opcion input[type="checkbox"] {
+  padding: 0;
+  margin: 0.15rem 0 0 0;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  accent-color: var(--gpdan-primary);
+}
+
+.semana-texto {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+
+.semana-texto small {
+  color: var(--gpdan-gray);
+  font-size: 0.75rem;
+}
+
+.semana-parcial {
+  font-style: normal;
+  color: var(--gpdan-primary);
+}
+
+.semanas-vacio {
+  display: block;
+  padding: 0.4rem;
+  font-size: 0.8rem;
+  color: var(--gpdan-gray);
+}
+
 .grafico-descripcion {
   margin: 0 0 0.75rem 0;
   font-size: 0.85rem;
@@ -4368,6 +4457,133 @@ textarea:focus {
 
 .tabla-datos tr:hover {
   background: #f8f9fa;
+}
+
+/* Resumen por semana y raza */
+.semanas-resumen {
+  padding: 1.25rem 1.5rem;
+  border-bottom: 1px solid #ddd;
+  background: white;
+}
+
+.semanas-resumen h5 {
+  color: var(--gpdan-primary);
+  margin: 0 0 0.75rem 0;
+}
+
+.semanas-leyenda {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1rem;
+  margin-bottom: 0.9rem;
+  font-size: 0.85rem;
+  color: var(--gpdan-dark);
+}
+
+.semanas-leyenda-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.check-raza-exclusiva {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 0.4rem;
+  font-weight: 400;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.check-raza-exclusiva input {
+  width: auto;
+  margin: 0;
+}
+
+.semanas-tabla th .raza-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  margin-right: 0.35rem;
+  vertical-align: -1px;
+}
+
+.semanas-leyenda-item i {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+}
+
+.semanas-barras {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  margin-bottom: 1rem;
+}
+
+.semana-barra-item {
+  display: grid;
+  grid-template-columns: minmax(150px, 210px) 1fr auto;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.semana-barra-label {
+  font-size: 0.85rem;
+  color: var(--gpdan-dark);
+}
+
+.semana-barra-container {
+  display: flex;
+  height: 26px;
+  background: #f1f1f1;
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.semana-barra-tramo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: white;
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.semana-barra-valor {
+  min-width: 3rem;
+  text-align: right;
+  font-weight: 600;
+  color: var(--gpdan-dark);
+}
+
+.semanas-tabla-scroll {
+  overflow-x: auto;
+}
+
+.semanas-tabla th,
+.semanas-tabla td {
+  padding: 0.5rem 0.75rem;
+  white-space: nowrap;
+}
+
+.semanas-tabla tfoot td {
+  font-weight: 700;
+  background: #f6eef0;
+}
+
+@media (max-width: 640px) {
+  .semana-barra-item {
+    grid-template-columns: 1fr auto;
+  }
+  .semana-barra-label {
+    grid-column: 1 / -1;
+  }
 }
 
 /* Estado sin gráfico */

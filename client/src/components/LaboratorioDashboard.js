@@ -45,35 +45,71 @@ const fechaPedidoKey = (valor) => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
-const rangoDeSemanaISO = (valor) => {
-  const match = /^(\d{4})-W(\d{2})$/.exec(valor || '');
-  if (!match) return null;
-  const year = Number(match[1]);
-  const week = Number(match[2]);
-  if (week < 1 || week > 53) return null;
-  const cuatroEnero = new Date(year, 0, 4);
-  const dia = cuatroEnero.getDay() || 7;
-  const lunes = new Date(cuatroEnero);
-  lunes.setDate(cuatroEnero.getDate() - dia + 1 + (week - 1) * 7);
-  const domingo = new Date(lunes);
-  domingo.setDate(lunes.getDate() + 6);
-  return { desde: fechaPedidoKey(lunes), hasta: fechaPedidoKey(domingo) };
+// Semanas de domingo a sábado (como trabaja GPDAN).
+// Clave de la semana: "S" + fecha del domingo, ej. "S2026-11-15"; ordena bien como texto.
+const sumarDias = (fechaKey, dias) => {
+  const [y, m, d] = fechaKey.split('-').map(Number);
+  const f = new Date(Date.UTC(y, m - 1, d + dias));
+  return `${f.getUTCFullYear()}-${String(f.getUTCMonth() + 1).padStart(2, '0')}-${String(f.getUTCDate()).padStart(2, '0')}`;
 };
 
-// "2026-11-13" -> "2026-W46" (semana ISO, lunes a domingo)
-const semanaISODe = (fechaKey) => {
+// "2026-11-18" (miércoles) -> "S2026-11-15" (el domingo de esa semana)
+const semanaDe = (fechaKey) => {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(fechaKey || '');
   if (!m) return '';
-  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
-  const dia = d.getUTCDay() || 7;
-  d.setUTCDate(d.getUTCDate() + 4 - dia);
-  const inicioAnio = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
-  const semana = Math.ceil(((d - inicioAnio) / 86400000 + 1) / 7);
-  return `${d.getUTCFullYear()}-W${String(semana).padStart(2, '0')}`;
+  const dia = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))).getUTCDay(); // 0 = domingo
+  return `S${sumarDias(fechaKey, -dia)}`;
+};
+
+// "S2026-11-15" -> { desde: "2026-11-15" (domingo), hasta: "2026-11-21" (sábado) }
+const rangoDeSemana = (semanaKey) => {
+  const m = /^S(\d{4}-\d{2}-\d{2})$/.exec(semanaKey || '');
+  if (!m) return null;
+  return { desde: m[1], hasta: sumarDias(m[1], 6) };
 };
 
 // "2026-11-13" -> "13/11"
 const fechaCorta = (fechaKey) => (fechaKey ? `${fechaKey.slice(8, 10)}/${fechaKey.slice(5, 7)}` : '');
+
+// Fecha que usan los gráficos: llegada deseada (como la guía de pedidos) o fecha de carga
+const fechaGraficoDe = (pedido, fechaBase) => (fechaBase === 'pedido'
+  ? fechaPedidoKey(pedido.fechaPedido || pedido.createdAt)
+  : fechaPedidoKey(pedido.fechaLlegadaDeseada));
+
+const pedidoCuentaEnGraficos = (pedido) => !['anulado', 'cancelado'].includes(pedido.estado);
+
+// Número de semana como lo cuenta GPDAN: la semana 1 es la que contiene el 1 de enero
+// (en 2026, del domingo 28/12/2025 al sábado 3/1/2026). "S2026-11-15" -> 47
+const numeroSemana = (semanaKey) => {
+  const rango = rangoDeSemana(semanaKey);
+  if (!rango) return null;
+  const [y, m, d] = rango.desde.split('-').map(Number);
+  const domingo = Date.UTC(y, m - 1, d);
+  const anio = Number(rango.hasta.slice(0, 4)); // la semana es del año en que termina
+  const primeroDeEnero = new Date(Date.UTC(anio, 0, 1));
+  const domingoSemana1 = Date.UTC(anio, 0, 1 - primeroDeEnero.getUTCDay());
+  return Math.round((domingo - domingoSemana1) / (7 * 24 * 3600 * 1000)) + 1;
+};
+
+// "S2026-11-15" -> "Dom 15/11 al Sáb 21/11"
+const fechasSemana = (semanaKey) => {
+  const rango = rangoDeSemana(semanaKey);
+  if (!rango) return semanaKey;
+  return `Dom ${fechaCorta(rango.desde)} al Sáb ${fechaCorta(rango.hasta)}`;
+};
+
+// "S2026-11-15" -> "Sem 46 · Dom 15/11 al Sáb 21/11"
+const etiquetaSemana = (semanaKey) => {
+  const numero = numeroSemana(semanaKey);
+  return numero ? `Sem ${numero} · ${fechasSemana(semanaKey)}` : fechasSemana(semanaKey);
+};
+
+// Colores fijos para las razas en el resumen por semana (mismo orden = mismo color)
+// Colores de la granja: Duroc (DD) bordó, Landrace (LL) celeste, Yorkshire (YY) naranja
+const COLORES_POR_RAZA = { duroc: '#7a1430', landrace: '#4fb3e8', yorkshire: '#f08a1c', hybrid: '#3f8f4a' };
+const COLORES_RAZA = ['#6b4c9a', '#c0504d', '#5a6b7b', '#b5651d'];
+const colorRaza = (raza, indice = 0) =>
+  COLORES_POR_RAZA[String(raza || '').toLowerCase()] || COLORES_RAZA[indice % COLORES_RAZA.length];
 
 const ESTADOS_GRAFICO = {
   registrado: 'Registrado',
@@ -143,6 +179,9 @@ const etiquetaLabPedido = (pedido) => {
 
 const LaboratorioDashboard = ({ user, onLogout }) => {
   const [pedidos, setPedidos] = useState([]);
+  // Todos los pedidos, incluidos los recibidos/cerrados: los gráficos necesitan el historial completo
+  const [todosLosPedidos, setTodosLosPedidos] = useState([]);
+  const pedidosGraficos = todosLosPedidos.length ? todosLosPedidos : pedidos;
   const [selectedPedido, setSelectedPedido] = useState(null);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
@@ -209,11 +248,12 @@ const LaboratorioDashboard = ({ user, onLogout }) => {
     datos: 'dosis-por-cliente',
     fechaBase: 'llegada',
     periodo: 'mes',
-    filtroSemana: '',
+    filtroSemanas: [],
     filtroFechaDesde: '',
     filtroFechaHasta: '',
     filtroCliente: '',
     filtroRaza: '',
+    soloRazaExclusiva: false,
     filtroEstado: '',
     filtroLaboratorio: ''
   });
@@ -381,6 +421,7 @@ const LaboratorioDashboard = ({ user, onLogout }) => {
         );
 
         setPedidos(pedidosFiltrados);
+        setTodosLosPedidos(pedidosActualizados);
         setMessage(''); // Limpiar mensajes de error
       },
       null, // No filtrar por usuario (admin/lab ve todos)
@@ -398,10 +439,10 @@ const LaboratorioDashboard = ({ user, onLogout }) => {
 
   // Generar gráficos automáticamente cuando cambien los datos
   useEffect(() => {
-    if (activeTab === 'graficos' && pedidos.length > 0) {
+    if (activeTab === 'graficos' && pedidosGraficos.length > 0) {
       generarDatosGrafico();
     }
-  }, [activeTab, pedidos, graficoConfig]);
+  }, [activeTab, pedidos, todosLosPedidos, graficoConfig]);
 
   // Guard: evitar errores si user aun no esta disponible
   if (!user || !user.role) {
@@ -456,22 +497,48 @@ const LaboratorioDashboard = ({ user, onLogout }) => {
         }
       });
 
+      // Fecha de carga de cada pedido ("2026-11-16"), para "Este mes", "Pedidos por mes" y recientes
+      const fechaCarga = (p) => fechaPedidoKey(p.fechaPedido || p.createdAt);
+      const mesActual = fechaPedidoKey(new Date()).slice(0, 7);
+
+      // Días entre la carga y la llegada pedida (promedio de los pedidos que tienen las dos fechas)
+      const diasAnticipacion = pedidos
+        .map(p => {
+          const carga = fechaCarga(p);
+          const llegada = fechaPedidoKey(p.fechaLlegadaDeseada);
+          if (!carga || !llegada) return null;
+          const dias = (Date.parse(`${llegada}T00:00:00Z`) - Date.parse(`${carga}T00:00:00Z`)) / 86400000;
+          return dias >= 0 && dias < 120 ? dias : null;
+        })
+        .filter(d => d !== null);
+      const promedioDias = diasAnticipacion.length
+        ? Math.round((diasAnticipacion.reduce((a, b) => a + b, 0) / diasAnticipacion.length) * 10) / 10
+        : 0;
+
+      // Últimos 12 meses por fecha de carga
+      const meses = [];
+      const hoy = new Date();
+      for (let i = 11; i >= 0; i--) {
+        const d = new Date(hoy.getFullYear(), hoy.getMonth() - i, 1);
+        meses.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
+      }
+      const nombresMes = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+      const pedidosPorMesData = meses.map(mes => pedidos.filter(p => fechaCarga(p).startsWith(mes)).length);
+
+      const estaCerrado = (p) => p.estado === 'recibido' || p.pedidoCerrado === true;
+
       const reportesData = {
         resumen: {
           totalPedidos: pedidos.length,
-          pedidosEsteMes: pedidos.filter(p => {
-            if (!p.createdAt) return false;
-            const fecha = new Date(p.createdAt);
-            const ahora = new Date();
-            return fecha.getMonth() === ahora.getMonth() && fecha.getFullYear() === ahora.getFullYear();
-          }).length,
+          pedidosEsteMes: pedidos.filter(p => fechaCarga(p).startsWith(mesActual)).length,
           totalDosis: porLaboratorio.gpdan.dosis + porLaboratorio.agd.dosis,
-          tiempoPromedioEntrega: 2.5
+          tiempoPromedioEntrega: promedioDias
         },
         porLaboratorio,
         estadisticasEstado: {
-          registrado: pedidos.filter(p => ['registrado', 'pendiente', 'en_proceso', 'listo'].includes(p.estado)).length,
-          en_viaje: pedidos.filter(p => ['en_viaje', 'enviado', 'entregado'].includes(p.estado)).length
+          registrado: pedidos.filter(p => !estaCerrado(p) && ['registrado', 'pendiente', 'en_proceso', 'listo'].includes(p.estado)).length,
+          en_viaje: pedidos.filter(p => !estaCerrado(p) && ['en_viaje', 'enviado', 'entregado'].includes(p.estado)).length,
+          'recibido / cerrado': pedidos.filter(estaCerrado).length
         },
         estadisticasRaza: {
           yorkshire: porLaboratorio.gpdan.razas.yorkshire + porLaboratorio.agd.razas.yorkshire,
@@ -484,10 +551,13 @@ const LaboratorioDashboard = ({ user, onLogout }) => {
         },
         estadisticasCliente,
         pedidosPorMes: {
-          labels: ['Nov 24', 'Dic 24', 'Ene 25'],
-          data: [0, 0, pedidos.length]
+          labels: meses.map(mes => `${nombresMes[Number(mes.slice(5, 7)) - 1]} ${mes.slice(2, 4)}`),
+          data: pedidosPorMesData
         },
-        pedidosRecientes: pedidos.slice(0, 10).map(pedido => {
+        pedidosRecientes: [...pedidos]
+          .sort((a, b) => fechaCarga(b).localeCompare(fechaCarga(a)) || String(b.numeroPedido || '').localeCompare(String(a.numeroPedido || '')))
+          .slice(0, 10)
+          .map(pedido => {
           if (!pedido.clienteInfo?.empresa && !pedido.cliente?.empresa && pedido.clienteId) {
             const cliente = usuarios.find(u => u.id === pedido.clienteId);
             if (cliente) {
@@ -1015,7 +1085,9 @@ Email: ${remitente}`;
         generateGuiaPedidosDia: typeof generateGuiaPedidosDia
       });
 
-      if (!pedidos || pedidos.length === 0) {
+      // La guía de un día ya cerrado también tiene que salir completa: usar todos los pedidos,
+      // no solo los activos (filtrarPedidosPorFecha ya incluye los recibidos)
+      if (!pedidosGraficos || pedidosGraficos.length === 0) {
         console.log('❌ No hay pedidos disponibles');
         setMessage('No hay pedidos disponibles para generar la guía');
         return;
@@ -1023,7 +1095,7 @@ Email: ${remitente}`;
 
       // Filtrar pedidos según el filtro de fecha seleccionado
       console.log('🔄 Filtrando pedidos...');
-      const pedidosFiltrados = filtrarPedidosPorFecha(pedidos, filtroFechaGuia);
+      const pedidosFiltrados = filtrarPedidosPorFecha(pedidosGraficos, filtroFechaGuia);
 
       if (pedidosFiltrados.length === 0) {
         console.log('❌ No hay pedidos filtrados');
@@ -1441,22 +1513,41 @@ Email: ${remitente}`;
   };
 
   const generarDatosGrafico = () => {
-    if (!pedidos || pedidos.length === 0) {
+    if (!pedidosGraficos || pedidosGraficos.length === 0) {
       setDatosGrafico(null);
       return;
     }
 
-    // Los anulados/cancelados no cuentan en ningún gráfico
-    let pedidosFiltrados = pedidos.filter(p => !['anulado', 'cancelado'].includes(p.estado));
+    // Todo el historial (también recibidos y cerrados); los anulados/cancelados no cuentan
+    let pedidosFiltrados = pedidosGraficos.filter(pedidoCuentaEnGraficos);
 
-    // Fecha que manda: llegada deseada (igual que la guía de pedidos) o fecha en que se cargó
-    const fechaDe = (p) => graficoConfig.fechaBase === 'pedido'
-      ? fechaPedidoKey(p.fechaPedido || p.createdAt)
-      : fechaPedidoKey(p.fechaLlegadaDeseada);
+    const fechaDe = (p) => fechaGraficoDe(p, graficoConfig.fechaBase);
 
-    const desde = graficoConfig.filtroFechaDesde;
-    const hasta = graficoConfig.filtroFechaHasta;
-    if (desde || hasta) {
+    // Varias semanas elegidas (pueden no ser seguidas); si no hay, manda Desde/Hasta
+    const semanasElegidas = graficoConfig.filtroSemanas || [];
+    let desde = semanasElegidas.length ? '' : graficoConfig.filtroFechaDesde;
+    let hasta = semanasElegidas.length ? '' : graficoConfig.filtroFechaHasta;
+    // Si Desde quedó después de Hasta, se toma el rango al revés en vez de no mostrar nada
+    const rangoInvertido = !!(desde && hasta && desde > hasta);
+    if (rangoInvertido) [desde, hasta] = [hasta, desde];
+    // GPDAN trabaja por semanas: el rango se amplía a semanas completas (domingo a sábado),
+    // así cada semana que se pinta cuenta entera
+    if (desde) desde = rangoDeSemana(semanaDe(desde))?.desde || desde;
+    if (hasta) hasta = rangoDeSemana(semanaDe(hasta))?.hasta || hasta;
+
+    // Entre qué fechas hay pedidos (sin contar el filtro de fechas), para avisar cuando no hay datos
+    const fechasDisponibles = pedidosFiltrados
+      .filter(p => !graficoConfig.filtroCliente || p.clienteId === graficoConfig.filtroCliente)
+      .map(p => fechaDe(p))
+      .filter(Boolean)
+      .sort();
+    const disponible = fechasDisponibles.length
+      ? { desde: fechasDisponibles[0], hasta: fechasDisponibles[fechasDisponibles.length - 1], pedidos: fechasDisponibles.length }
+      : null;
+    if (semanasElegidas.length) {
+      const set = new Set(semanasElegidas);
+      pedidosFiltrados = pedidosFiltrados.filter(p => set.has(semanaDe(fechaDe(p))));
+    } else if (desde || hasta) {
       pedidosFiltrados = pedidosFiltrados.filter(p => {
         const fecha = fechaDe(p);
         if (!fecha) return false;
@@ -1487,6 +1578,14 @@ Email: ${remitente}`;
       }
       return true;
     });
+
+    // "Solo clientes que compran únicamente esta raza": en el período y filtros elegidos,
+    // quedan solo los clientes cuyos pedidos son todos de la raza elegida
+    let clientesExclusivos = null;
+    if (graficoConfig.filtroRaza && graficoConfig.soloRazaExclusiva) {
+      clientesExclusivos = clientesConRazaExclusiva(pedidosFiltrados);
+      pedidosFiltrados = pedidosFiltrados.filter(p => clientesExclusivos.has(p.clienteId));
+    }
 
     if (graficoConfig.filtroRaza || graficoConfig.filtroLaboratorio) {
       pedidosFiltrados = pedidosFiltrados.filter(p => itemsDePedido(p).length > 0);
@@ -1558,7 +1657,7 @@ Email: ${remitente}`;
       case 'dosis-por-semana':
         ordenCronologico = true;
         pedidosFiltrados.forEach(p => {
-          const semana = semanaISODe(fechaDe(p));
+          const semana = semanaDe(fechaDe(p));
           if (semana) datos[semana] = (datos[semana] || 0) + dosisDe(p);
         });
         break;
@@ -1610,10 +1709,7 @@ Email: ${remitente}`;
     const values = ordenadas.map(clave => datos[clave]);
     const labels = ordenadas.map(clave => {
       if (/^\d{4}-\d{2}$/.test(clave)) return `${clave.slice(5)}/${clave.slice(0, 4)}`;
-      if (/^\d{4}-W\d{2}$/.test(clave)) {
-        const rango = rangoDeSemanaISO(clave);
-        return `Sem ${Number(clave.slice(6))} (${fechaCorta(rango.desde)} al ${fechaCorta(rango.hasta)})`;
-      }
+      if (rangoDeSemana(clave)) return etiquetaSemana(clave);
       return clave;
     });
 
@@ -1623,15 +1719,30 @@ Email: ${remitente}`;
     if (graficoConfig.datos !== 'satisfaccion-por-cliente') {
       const queFecha = graficoConfig.fechaBase === 'pedido' ? 'Cargados' : 'Llegada';
       const fmt = (k) => `${fechaCorta(k)}/${k.slice(0, 4)}`;
-      if (desde && hasta) partes.push(`${queFecha} del ${fmt(desde)} al ${fmt(hasta)}`);
-      else if (desde) partes.push(`${queFecha} desde el ${fmt(desde)}`);
-      else if (hasta) partes.push(`${queFecha} hasta el ${fmt(hasta)}`);
+      if (semanasElegidas.length) {
+        const ordenadas = [...semanasElegidas].sort();
+        const texto = ordenadas.length <= 2
+          ? `la ${ordenadas.map(s => `semana ${numeroSemana(s)} (${fechasSemana(s)})`).join(' y la ')}`
+          : `${ordenadas.length} semanas: ${ordenadas.map(numeroSemana).join(', ')}`;
+        partes.push(`${queFecha} en ${texto}`);
+      } else if (desde && hasta) {
+        const nDesde = numeroSemana(semanaDe(desde));
+        const nHasta = numeroSemana(semanaDe(hasta));
+        const numeros = nDesde === nHasta ? `la semana ${nDesde}` : `las semanas ${nDesde} a ${nHasta}`;
+        partes.push(`${queFecha} en ${numeros}, del Dom ${fmt(desde)} al Sáb ${fmt(hasta)}${rangoInvertido ? ' (Desde y Hasta estaban al revés)' : ''}`);
+      }
+      else if (desde) partes.push(`${queFecha} desde la semana ${numeroSemana(semanaDe(desde))} (Dom ${fmt(desde)})`);
+      else if (hasta) partes.push(`${queFecha} hasta la semana ${numeroSemana(semanaDe(hasta))} (termina el Sáb ${fmt(hasta)})`);
       else partes.push('Todas las fechas');
       if (graficoConfig.filtroCliente) {
         const c = clientes.find(x => x.id === graficoConfig.filtroCliente);
         partes.push(c?.empresa || c?.razonSocial || c?.username || 'Cliente elegido');
       }
-      if (graficoConfig.filtroRaza) partes.push(`Raza ${nombreRaza(graficoConfig.filtroRaza)}`);
+      if (graficoConfig.filtroRaza) {
+        partes.push(clientesExclusivos
+          ? `Solo clientes que compran únicamente ${nombreRaza(graficoConfig.filtroRaza)}`
+          : `Raza ${nombreRaza(graficoConfig.filtroRaza)}`);
+      }
       if (graficoConfig.filtroLaboratorio) partes.push(`Solo ${graficoConfig.filtroLaboratorio}`);
       if (graficoConfig.filtroEstado) partes.push(ESTADOS_GRAFICO[graficoConfig.filtroEstado]);
       partes.push(`${pedidosFiltrados.length} pedido${pedidosFiltrados.length === 1 ? '' : 's'}`);
@@ -1639,8 +1750,83 @@ Email: ${remitente}`;
       partes.push('Según quejas registradas; no usa los filtros');
     }
 
+    // Resumen semana por semana (domingo a sábado): dosis de cada raza en cada semana
+    const porSemana = {};
+    if (graficoConfig.datos !== 'satisfaccion-por-cliente') {
+      semanasElegidas.forEach(semana => {
+        porSemana[semana] = { pedidos: 0, total: 0, razas: {} };
+      });
+      pedidosFiltrados.forEach(p => {
+        const semana = semanaDe(fechaDe(p));
+        if (!semana) return;
+        if (!porSemana[semana]) porSemana[semana] = { pedidos: 0, total: 0, razas: {} };
+        const fila = porSemana[semana];
+        fila.pedidos += 1;
+        itemsDePedido(p).forEach(item => {
+          const raza = nombreRaza(item.raza);
+          fila.razas[raza] = (fila.razas[raza] || 0) + item.cantidad;
+          fila.total += item.cantidad;
+        });
+      });
+    }
+    // Dosis por cliente y raza (respeta todos los filtros) y detalle cliente × semana × raza para exportar
+    const porCliente = {};
+    const detalle = {};
+    if (graficoConfig.datos !== 'satisfaccion-por-cliente') {
+      pedidosFiltrados.forEach(p => {
+        const cliente = clienteDe(p);
+        const semana = semanaDe(fechaDe(p)) || '';
+        if (!porCliente[cliente]) porCliente[cliente] = { cliente, pedidos: 0, total: 0, razas: {} };
+        const fc = porCliente[cliente];
+        fc.pedidos += 1;
+        itemsDePedido(p).forEach(item => {
+          const raza = nombreRaza(item.raza);
+          fc.razas[raza] = (fc.razas[raza] || 0) + item.cantidad;
+          fc.total += item.cantidad;
+          const k = `${cliente}|${semana}|${raza}`;
+          if (!detalle[k]) detalle[k] = { cliente, semana, raza, dosis: 0, pedidos: new Set() };
+          detalle[k].dosis += item.cantidad;
+          detalle[k].pedidos.add(p.id || p.numeroPedido || p);
+        });
+      });
+    }
+    const clientesResumen = Object.values(porCliente)
+      .sort((a, b) => b.total - a.total || a.cliente.localeCompare(b.cliente));
+    const detalleExport = Object.values(detalle)
+      .map(d => ({ ...d, pedidos: d.pedidos.size, etiqueta: d.semana ? etiquetaSemana(d.semana) : '' }))
+      .sort((a, b) => a.cliente.localeCompare(b.cliente) || a.semana.localeCompare(b.semana) || a.raza.localeCompare(b.raza));
+
+    const totalPorRaza = {};
+    Object.values(porSemana).forEach(fila => {
+      Object.entries(fila.razas).forEach(([raza, cant]) => {
+        totalPorRaza[raza] = (totalPorRaza[raza] || 0) + cant;
+      });
+    });
+    const razasSemana = Object.keys(totalPorRaza)
+      .sort((a, b) => totalPorRaza[b] - totalPorRaza[a] || a.localeCompare(b));
+    const semanasResumen = Object.keys(porSemana).sort().map(semana => ({
+      semana,
+      etiqueta: etiquetaSemana(semana),
+      parcial: false,
+      ...porSemana[semana]
+    }));
+
     const total = values.reduce((sum, val) => sum + val, 0);
+    const fmtLargo = (k) => `${fechaCorta(k)}/${k.slice(0, 4)}`;
+    const avisoSinDatos = !disponible
+      ? (graficoConfig.filtroCliente ? 'Este cliente no tiene pedidos cargados.' : 'No hay pedidos cargados.')
+      : `${graficoConfig.filtroCliente ? 'Este cliente tiene' : 'Hay'} ${disponible.pedidos} pedido${disponible.pedidos === 1 ? '' : 's'} con ${graficoConfig.fechaBase === 'pedido' ? 'fecha de carga' : 'llegada'} ${disponible.desde === disponible.hasta ? `el ${fmtLargo(disponible.desde)}` : `entre el ${fmtLargo(disponible.desde)} y el ${fmtLargo(disponible.hasta)}`}. Elegí fechas dentro de ese período o sacá algún filtro.`;
+
     setDatosGrafico({
+      avisoSinDatos,
+      semanasResumen,
+      razasSemana,
+      totalPorRaza,
+      clientesResumen,
+      razasClientes: [...new Set(clientesResumen.flatMap(c => Object.keys(c.razas)))]
+        .sort((a, b) => (totalPorRaza[b] || 0) - (totalPorRaza[a] || 0) || a.localeCompare(b)),
+      detalleExport,
+      maximoSemana: semanasResumen.length ? Math.max(...semanasResumen.map(s => s.total)) : 0,
       labels,
       values,
       titulo: info.titulo,
@@ -1656,24 +1842,98 @@ Email: ${remitente}`;
     });
   };
 
-  const aplicarFiltroSemana = (valor) => {
-    if (!valor) {
-      setGraficoConfig(prev => ({
-        ...prev,
-        filtroSemana: '',
-        filtroFechaDesde: '',
-        filtroFechaHasta: ''
-      }));
-      return;
-    }
-    const rango = rangoDeSemanaISO(valor);
+  // Semanas y Desde/Hasta se acompañan:
+  // - al marcar semanas, Desde/Hasta se completan solos (domingo de la primera a sábado de la última)
+  //   y el filtro usa solo las semanas marcadas, aunque no sean seguidas;
+  // - al elegir Desde/Hasta, se marcan solas las semanas que caen en ese rango y el filtro usa las fechas.
+  const cambiarSemanas = (semanas) => {
+    const ordenadas = [...new Set(semanas)].sort();
+    const primera = ordenadas.length ? rangoDeSemana(ordenadas[0]) : null;
+    const ultima = ordenadas.length ? rangoDeSemana(ordenadas[ordenadas.length - 1]) : null;
     setGraficoConfig(prev => ({
       ...prev,
-      filtroSemana: valor,
-      filtroFechaDesde: rango?.desde || '',
-      filtroFechaHasta: rango?.hasta || ''
+      filtroSemanas: ordenadas,
+      filtroFechaDesde: primera?.desde || '',
+      filtroFechaHasta: ultima?.hasta || ''
     }));
   };
+
+  const cambiarRangoFechas = (campo, valor) => {
+    setGraficoConfig(prev => ({ ...prev, filtroSemanas: [], [campo]: valor }));
+  };
+
+  // Cómo queda marcada cada semana: elegida a mano, o pintada por el rango Desde/Hasta
+  const estadoSemana = (semana) => {
+    if (graficoConfig.filtroSemanas.length) {
+      return { marcada: graficoConfig.filtroSemanas.includes(semana), parcial: false };
+    }
+    let desde = graficoConfig.filtroFechaDesde;
+    let hasta = graficoConfig.filtroFechaHasta;
+    if (!desde && !hasta) return { marcada: false, parcial: false };
+    if (desde && hasta && desde > hasta) [desde, hasta] = [hasta, desde];
+    const rango = rangoDeSemana(semana);
+    if (!rango) return { marcada: false, parcial: false };
+    const seToca = (!desde || rango.hasta >= desde) && (!hasta || rango.desde <= hasta);
+    // Una semana que toca el rango cuenta entera
+    return { marcada: seToca, parcial: false };
+  };
+
+  const alternarSemana = (semana) => {
+    // Si venía de Desde/Hasta, se parte de las semanas que el rango tenía pintadas
+    const actuales = semanasParaGrafico
+      .map(s => s.semana)
+      .filter(s => estadoSemana(s).marcada);
+    cambiarSemanas(actuales.includes(semana)
+      ? actuales.filter(s => s !== semana)
+      : [...actuales, semana]);
+  };
+
+  // Semanas con pedidos según la fecha elegida, con cuántos pedidos y dosis tiene cada una
+  // (respeta Cliente, Raza, Laboratorio y Estado, para que coincida con el gráfico)
+  // Clientes que, entre los pedidos dados, solo compraron la raza elegida en "Filtrar por Raza"
+  // (respeta el filtro de laboratorio: con "Solo AGD" mira únicamente las dosis de AGD)
+  function clientesConRazaExclusiva(pedidosLista) {
+    const razasPorCliente = {};
+    pedidosLista.forEach(p => {
+      getPedidoItems(p).forEach(item => {
+        if (graficoConfig.filtroLaboratorio && !!item.agd !== (graficoConfig.filtroLaboratorio === 'AGD')) return;
+        if (!item.cantidad) return;
+        (razasPorCliente[p.clienteId] = razasPorCliente[p.clienteId] || new Set()).add(item.raza);
+      });
+    });
+    return new Set(Object.entries(razasPorCliente)
+      .filter(([, razas]) => razas.size === 1 && razas.has(graficoConfig.filtroRaza))
+      .map(([clienteId]) => clienteId));
+  }
+
+  const semanasParaGrafico = (() => {
+    const porSemana = {};
+    const itemsQueCuentan = (p) => getPedidoItems(p).filter(item => {
+      if (graficoConfig.filtroRaza && item.raza !== graficoConfig.filtroRaza) return false;
+      if (graficoConfig.filtroLaboratorio && !!item.agd !== (graficoConfig.filtroLaboratorio === 'AGD')) return false;
+      return true;
+    });
+    const base = (pedidosGraficos || []).filter(pedidoCuentaEnGraficos).filter(p =>
+      (!graficoConfig.filtroCliente || p.clienteId === graficoConfig.filtroCliente) &&
+      (!graficoConfig.filtroEstado || grupoEstadoGrafico(p) === graficoConfig.filtroEstado));
+    // En la lista de semanas, "únicamente esta raza" se mira sobre todo el historial
+    const exclusivos = graficoConfig.filtroRaza && graficoConfig.soloRazaExclusiva
+      ? clientesConRazaExclusiva(base) : null;
+    base.forEach(p => {
+      if (exclusivos && !exclusivos.has(p.clienteId)) return;
+      const items = itemsQueCuentan(p);
+      if ((graficoConfig.filtroRaza || graficoConfig.filtroLaboratorio) && !items.length) return;
+      const semana = semanaDe(fechaGraficoDe(p, graficoConfig.fechaBase));
+      if (!semana) return;
+      if (!porSemana[semana]) porSemana[semana] = { pedidos: 0, dosis: 0 };
+      porSemana[semana].pedidos += 1;
+      porSemana[semana].dosis += items.reduce((s, item) => s + item.cantidad, 0);
+    });
+    (graficoConfig.filtroSemanas || []).forEach(semana => {
+      if (!porSemana[semana]) porSemana[semana] = { pedidos: 0, dosis: 0 };
+    });
+    return Object.keys(porSemana).sort().map(semana => ({ semana, ...porSemana[semana] }));
+  })();
 
   const exportarGrafico = () => {
     if (!datosGrafico) return;
@@ -1693,6 +1953,28 @@ Email: ${remitente}`;
     const a = document.createElement('a');
     a.href = url;
     a.download = `GPDAN_Grafico_${graficoConfig.datos}_${new Date().toISOString().split('T')[0]}.csv`;
+    a.click();
+    window.URL.revokeObjectURL(url);
+  };
+
+  // Detalle de todos los clientes en un solo archivo: una fila por cliente, semana y raza
+  // (respeta los filtros elegidos). Separador ';' para que Excel en español lo abra en columnas.
+  const exportarDetalleClientes = () => {
+    if (!datosGrafico?.detalleExport?.length) return;
+    const celda = (v) => {
+      const t = String(v ?? '');
+      return /[";\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+    };
+    const filas = [
+      ['Cliente', 'Semana (domingo)', 'Semana', 'Raza', 'Dosis', 'Pedidos'],
+      ...datosGrafico.detalleExport.map(d => [d.cliente, String(d.semana).replace(/^S/, ''), d.etiqueta, d.raza, d.dosis, d.pedidos])
+    ];
+    const csv = 'sep=;\n' + filas.map(r => r.map(celda).join(';')).join('\n');
+    const blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' });
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `GPDAN_Dosis_Cliente_Raza_Semana_${new Date().toISOString().split('T')[0]}.csv`;
     a.click();
     window.URL.revokeObjectURL(url);
   };
@@ -2031,10 +2313,12 @@ Email: ${remitente}`;
     try {
       // Usar Firebase directamente
       const pedidosData = await pedidoService.getPedidos(user.id, user.role);
-      const activos = (Array.isArray(pedidosData) ? pedidosData : []).filter(p =>
+      const lista = Array.isArray(pedidosData) ? pedidosData : [];
+      const activos = lista.filter(p =>
         p.estado !== 'recibido' && p.pedidoCerrado !== true
       );
       setPedidos(activos);
+      setTodosLosPedidos(lista);
     } catch (error) {
       console.error('Error al cargar pedidos:', error);
       setMessage('Error al cargar pedidos');
@@ -3168,7 +3452,7 @@ Email: ${remitente}`;
                       </div>
                       <div className="stat-mini">
                         <div className="stat-number">{reportes.resumen.tiempoPromedioEntrega}</div>
-                        <div className="stat-label">Días Promedio</div>
+                        <div className="stat-label">Días entre carga y llegada</div>
                       </div>
                     </div>
                   </div>
@@ -3222,14 +3506,14 @@ Email: ${remitente}`;
                   </div>
 
                   <div className="reporte-card">
-                    <h3>Pedidos por Mes</h3>
+                    <h3>Pedidos por Mes (fecha de carga)</h3>
                     <div className="line-chart">
                       {reportes.pedidosPorMes.labels.map((mes, index) => (
                         <div key={mes} className="line-chart-bar">
                           <div
                             className="line-bar"
                             style={{
-                              height: `${Math.max(10, (reportes.pedidosPorMes.data[index] / Math.max(...reportes.pedidosPorMes.data)) * 100)}%`
+                              height: `${Math.max(10, (reportes.pedidosPorMes.data[index] / Math.max(1, ...reportes.pedidosPorMes.data)) * 100)}%`
                             }}
                           ></div>
                           <div className="line-label">{mes}</div>
@@ -3319,7 +3603,7 @@ Email: ${remitente}`;
                       </thead>
                       <tbody>
                         {reportes.pedidosRecientes.map(pedido => (
-                          <tr key={pedido._id}>
+                          <tr key={pedido.id || pedido._id || pedido.numeroPedido}>
                             <td>{pedido.numeroPedido}</td>
                             <td>{pedido.clienteInfo?.empresa || pedido.cliente?.empresa || pedido.clienteInfo?.username || 'N/A'}</td>
                             <td>
@@ -4265,6 +4549,15 @@ Email: ${remitente}`;
                     📈 Exportar CSV
                   </button>
                 )}
+                {datosGrafico?.detalleExport?.length > 0 && (
+                  <button
+                    className="btn btn-success"
+                    onClick={exportarDetalleClientes}
+                    title="Todos los clientes en un solo archivo: cliente, semana y raza, con los filtros elegidos"
+                  >
+                    📥 Excel: clientes × raza × semana
+                  </button>
+                )}
               </div>
             </div>
 
@@ -4320,12 +4613,63 @@ Email: ${remitente}`;
                   </div>
 
                   <div className="config-group">
-                    <label>Filtrar por semana:</label>
-                    <input
-                      type="week"
-                      value={graficoConfig.filtroSemana}
-                      onChange={(e) => aplicarFiltroSemana(e.target.value)}
-                    />
+                    <label>Filtrar por semanas:</label>
+                    <div className="semanas-acciones">
+                      <span>
+                        {(() => {
+                          const marcadas = semanasParaGrafico.filter(s => estadoSemana(s.semana).marcada).length;
+                          if (graficoConfig.filtroSemanas.length) {
+                            return `${graficoConfig.filtroSemanas.length} elegida${graficoConfig.filtroSemanas.length === 1 ? '' : 's'}`;
+                          }
+                          if (graficoConfig.filtroFechaDesde || graficoConfig.filtroFechaHasta) {
+                            return `Según Desde/Hasta: ${marcadas} semana${marcadas === 1 ? '' : 's'}`;
+                          }
+                          return 'Ninguna: todas las fechas';
+                        })()}
+                      </span>
+                      <button
+                        type="button"
+                        className="semanas-btn"
+                        onClick={() => cambiarSemanas(semanasParaGrafico.map(s => s.semana))}
+                        disabled={!semanasParaGrafico.length}
+                      >
+                        Todas
+                      </button>
+                      <button
+                        type="button"
+                        className="semanas-btn"
+                        onClick={() => cambiarSemanas([])}
+                        disabled={!graficoConfig.filtroSemanas.length && !graficoConfig.filtroFechaDesde && !graficoConfig.filtroFechaHasta}
+                      >
+                        Limpiar
+                      </button>
+                    </div>
+                    <div className="semanas-lista">
+                      {semanasParaGrafico.length === 0 ? (
+                        <span className="semanas-vacio">No hay pedidos con fecha.</span>
+                      ) : semanasParaGrafico.map(({ semana, pedidos: cant, dosis }) => {
+                        const { marcada, parcial } = estadoSemana(semana);
+                        return (
+                          <label
+                            key={semana}
+                            className={`semana-opcion${marcada ? ' activa' : ''}`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={marcada}
+                              onChange={() => alternarSemana(semana)}
+                            />
+                            <span className="semana-texto">
+                              {etiquetaSemana(semana)}
+                              <small>
+                                {cant} pedido{cant === 1 ? '' : 's'} · {dosis} dosis
+                                {parcial && <em className="semana-parcial"> · solo en parte</em>}
+                              </small>
+                            </span>
+                          </label>
+                        );
+                      })}
+                    </div>
                   </div>
 
                   <div className="config-group">
@@ -4333,11 +4677,7 @@ Email: ${remitente}`;
                     <input
                       type="date"
                       value={graficoConfig.filtroFechaDesde}
-                      onChange={(e) => setGraficoConfig({
-                        ...graficoConfig,
-                        filtroSemana: '',
-                        filtroFechaDesde: e.target.value
-                      })}
+                      onChange={(e) => cambiarRangoFechas('filtroFechaDesde', e.target.value)}
                     />
                   </div>
 
@@ -4347,11 +4687,7 @@ Email: ${remitente}`;
                       type="date"
                       value={graficoConfig.filtroFechaHasta}
                       min={graficoConfig.filtroFechaDesde || undefined}
-                      onChange={(e) => setGraficoConfig({
-                        ...graficoConfig,
-                        filtroSemana: '',
-                        filtroFechaHasta: e.target.value
-                      })}
+                      onChange={(e) => cambiarRangoFechas('filtroFechaHasta', e.target.value)}
                     />
                   </div>
 
@@ -4382,6 +4718,16 @@ Email: ${remitente}`;
                       <option value="landrace">Landrace</option>
                       <option value="hybrid">Hybrid</option>
                     </select>
+                    {graficoConfig.filtroRaza && (
+                      <label className="check-raza-exclusiva">
+                        <input
+                          type="checkbox"
+                          checked={graficoConfig.soloRazaExclusiva}
+                          onChange={(e) => setGraficoConfig({ ...graficoConfig, soloRazaExclusiva: e.target.checked })}
+                        />
+                        Solo clientes que compran únicamente esta raza
+                      </label>
+                    )}
                   </div>
 
                     <div className="config-group">
@@ -4432,11 +4778,145 @@ Email: ${remitente}`;
                     )}
                   </div>
 
+                  {datosGrafico.semanasResumen?.length > 0 && (
+                    <div className="semanas-resumen">
+                      <h5>Dosis por semana y raza</h5>
+                      <div className="semanas-leyenda">
+                        {datosGrafico.razasSemana.map((raza, i) => (
+                          <span key={raza} className="semanas-leyenda-item">
+                            <i style={{ backgroundColor: colorRaza(raza, i) }}></i>{raza}
+                          </span>
+                        ))}
+                      </div>
+                      <div className="semanas-barras">
+                        {datosGrafico.semanasResumen.map(fila => (
+                          <div key={fila.semana} className="semana-barra-item">
+                            <div className="semana-barra-label">
+                              {fila.etiqueta}
+                              {fila.parcial && <span className="semana-parcial"> · solo en parte</span>}
+                            </div>
+                            <div className="semana-barra-container">
+                              {datosGrafico.razasSemana.map((raza, i) => {
+                                const cant = fila.razas[raza] || 0;
+                                if (!cant) return null;
+                                return (
+                                  <div
+                                    key={raza}
+                                    className="semana-barra-tramo"
+                                    title={`${raza}: ${cant} dosis`}
+                                    style={{
+                                      width: `${(cant / datosGrafico.maximoSemana) * 100}%`,
+                                      backgroundColor: colorRaza(raza, i)
+                                    }}
+                                  >
+                                    {cant / datosGrafico.maximoSemana > 0.08 ? cant : ''}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                            <span className="semana-barra-valor">{fila.total}</span>
+                          </div>
+                        ))}
+                      </div>
+                      <div className="semanas-tabla-scroll">
+                        <table className="tabla-datos semanas-tabla">
+                          <thead>
+                            <tr>
+                              <th>Semana</th>
+                              {datosGrafico.razasSemana.map(raza => <th key={raza}>{raza}</th>)}
+                              <th>Total dosis</th>
+                              <th>Pedidos</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {datosGrafico.semanasResumen.map(fila => (
+                              <tr key={fila.semana}>
+                                <td>
+                                  {fila.etiqueta}
+                                  {fila.parcial && <span className="semana-parcial"> · solo en parte</span>}
+                                </td>
+                                {datosGrafico.razasSemana.map(raza => (
+                                  <td key={raza}>{fila.razas[raza] || '–'}</td>
+                                ))}
+                                <td><strong>{fila.total}</strong></td>
+                                <td>{fila.pedidos}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                          {datosGrafico.semanasResumen.length > 1 && (
+                            <tfoot>
+                              <tr>
+                                <td>Total</td>
+                                {datosGrafico.razasSemana.map(raza => (
+                                  <td key={raza}>{datosGrafico.totalPorRaza[raza]}</td>
+                                ))}
+                                <td>{datosGrafico.semanasResumen.reduce((s, f) => s + f.total, 0)}</td>
+                                <td>{datosGrafico.semanasResumen.reduce((s, f) => s + f.pedidos, 0)}</td>
+                              </tr>
+                            </tfoot>
+                          )}
+                        </table>
+                      </div>
+                    </div>
+                  )}
+
+                  {datosGrafico.clientesResumen?.length > 0 && (
+                    <div className="semanas-resumen">
+                      <h5>Dosis por cliente y raza</h5>
+                      <p className="grafico-descripcion">
+                        Con los filtros elegidos. Para ver una sola raza por cliente, elegila en "Filtrar por Raza".
+                      </p>
+                      <div className="semanas-tabla-scroll">
+                        <table className="tabla-datos semanas-tabla">
+                          <thead>
+                            <tr>
+                              <th>Cliente</th>
+                              {datosGrafico.razasClientes.map((raza, i) => (
+                                <th key={raza}>
+                                  <i className="raza-dot" style={{ backgroundColor: colorRaza(raza, i) }}></i>{raza}
+                                </th>
+                              ))}
+                              <th>Total dosis</th>
+                              <th>Pedidos</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {datosGrafico.clientesResumen.map(fila => (
+                              <tr key={fila.cliente}>
+                                <td>{fila.cliente}</td>
+                                {datosGrafico.razasClientes.map(raza => (
+                                  <td key={raza}>{fila.razas[raza] || '–'}</td>
+                                ))}
+                                <td><strong>{fila.total}</strong></td>
+                                <td>{fila.pedidos}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                          {datosGrafico.clientesResumen.length > 1 && (
+                            <tfoot>
+                              <tr>
+                                <td>Total</td>
+                                {datosGrafico.razasClientes.map(raza => (
+                                  <td key={raza}>
+                                    {datosGrafico.clientesResumen.reduce((s, c) => s + (c.razas[raza] || 0), 0)}
+                                  </td>
+                                ))}
+                                <td>{datosGrafico.clientesResumen.reduce((s, c) => s + c.total, 0)}</td>
+                                <td>{datosGrafico.clientesResumen.reduce((s, c) => s + c.pedidos, 0)}</td>
+                              </tr>
+                            </tfoot>
+                          )}
+                        </table>
+                      </div>
+                    </div>
+                  )}
+
                   {datosGrafico.labels.length === 0 ? (
                     <div className="no-grafico">
                       <div className="no-grafico-content">
                         <h4>Sin datos</h4>
-                        <p>No hay pedidos con estos filtros. Probá otra semana, ampliá el rango desde–hasta o sacá algún filtro.</p>
+                        <p>No hay pedidos con estos filtros.</p>
+                        {datosGrafico.avisoSinDatos && <p><strong>{datosGrafico.avisoSinDatos}</strong></p>}
                       </div>
                     </div>
                   ) : (
