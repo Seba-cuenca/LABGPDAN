@@ -6930,6 +6930,36 @@ Estilos para Modal de Edición de Cliente */
   word-break: break-word;
 }
 
+/* Gestión de clientes: nombre arriba y CUIT abajo, misma fuente y tamaño en todas las tarjetas */
+.cliente-card-admin .cliente-info {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 0.4rem;
+  margin-bottom: 0;
+  min-width: 0;
+  flex: 1;
+}
+
+.cliente-card-admin .cliente-info h5 {
+  margin: 0;
+  font-family: inherit;
+  font-size: 1.15rem;
+  font-weight: 700;
+  line-height: 1.3;
+  text-transform: none;
+}
+
+.cliente-card-admin .cliente-cuit {
+  white-space: nowrap;
+}
+
+.cliente-card-admin .cliente-status {
+  flex-shrink: 0;
+  margin-left: 0.75rem;
+}
+
 .cliente-cuit {
   display: inline-block;
   background: var(--gpdan-primary);
