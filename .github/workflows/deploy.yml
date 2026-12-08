@@ -1,0 +1,49 @@
+name: Build y publicar en rama deploy
+
+# Cada cambio en main que toque la app arma el build y lo deja en la rama "deploy".
+# Hostinger toma la rama "deploy" y la publica en labgpdan.com.ar.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'client/**'
+      - '.github/workflows/deploy.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: deploy
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+
+      - name: Instalar dependencias
+        working-directory: client
+        run: npm ci --no-audit --no-fund
+
+      - name: Armar build
+        working-directory: client
+        env:
+          CI: 'false'
+        run: npm run build
+
+      - name: Publicar build en la rama deploy
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_branch: deploy
+          publish_dir: client/build
+          force_orphan: true
+          commit_message: 'deploy: ${{ github.sha }}'
