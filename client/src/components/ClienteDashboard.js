@@ -213,8 +213,8 @@ const ClienteDashboard = ({ user, onLogout }) => {
       id: Date.now(),
       raza: currentItem.raza,
       cantidad: parseInt(currentItem.cantidad),
-      tipoDosis: currentItem.tipoDosis,
-      autoRepetir: autoRepetir
+      tipoDosis: currentItem.tipoDosis
+      // autoRepetir sin definir: se repite solo si ese ítem ya se repite ese día (ver repiteItemPorDefecto)
     };
 
     setNewPedido({
@@ -227,6 +227,16 @@ const ClienteDashboard = ({ user, onLogout }) => {
       cantidad: '',
       tipoDosis: ''
     });
+  };
+
+  // Un ítem nuevo se repite solo si ese mismo ítem ya se repite el día de la fecha elegida.
+  // Si no, queda destildado: va en este pedido y no se copia las semanas siguientes.
+  const repiteItemPorDefecto = (item) => {
+    const dia = diaDeFechaKey(newPedido.fechaLlegadaDeseada);
+    if (!dia) return false;
+    const clave = claveItem(item);
+    return plantillaDelDia(getUserConfigSync(), dia)
+      .some((p) => claveItem(p) === clave && p.autoRepetir !== false && (parseInt(p.cantidad, 10) || 0) > 0);
   };
 
   const eliminarItem = (itemId) => {
@@ -321,8 +331,10 @@ const ClienteDashboard = ({ user, onLogout }) => {
       const destinoKey = newPedido.fechaLlegadaDeseada;
       // Cada día de llegada tiene su propia plantilla: el pedido del jueves no se mezcla con el del domingo.
       const diaDestino = diaDeFechaKey(destinoKey);
+      // masterOn: false -> un ítem nuevo NO pasa a repetirse salvo que el cliente tilde "Repetir cada semana".
+      // Así un pedido suelto (ej. un domingo que varía) no se vuelve pedido fijo de ese día.
       const plantillaNueva = autoRepetir
-        ? fusionarPlantillaItems(plantillaDelDia(cfg, diaDestino), newPedido.items || [], { masterOn: true })
+        ? fusionarPlantillaItems(plantillaDelDia(cfg, diaDestino), newPedido.items || [], { masterOn: false })
         : plantillaDelDia(cfg, diaDestino);
       const itemsDelPedido = autoRepetir
         ? combinarPedidoConPlantilla(newPedido.items, plantillaNueva)
@@ -432,7 +444,8 @@ const ClienteDashboard = ({ user, onLogout }) => {
         // Días sin plantilla: se arman con el último pedido de ese mismo día de la semana.
         (nuevaCfg.diasLlegadaActivos || []).filter(Boolean).forEach((dia) => {
           if (plantillaDelDia(nuevaCfg, dia).length) return;
-          const ultimo = obtenerUltimoPedido(dia) || obtenerUltimoPedido();
+          // Solo el último pedido de ESE día; nunca se copia el pedido de otro día.
+          const ultimo = obtenerUltimoPedido(dia);
           if (!ultimo) return;
           nuevaCfg = cfgConPlantillaDia(nuevaCfg, dia, fusionarPlantillaItems([], ultimo.items || [], { masterOn: true }));
         });
@@ -499,8 +512,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
         raza: item.raza,
         cantidad: parseInt(item.cantidad, 10) || 0,
         tipoDosis: item.tipoDosis || 'tradicional',
-        agd: !!item.agd,
-        autoRepetir: autoRepetir
+        agd: !!item.agd
       }));
     const omitidos = (ultimo.items || []).length - items.length;
     if (!items.length) {
@@ -1039,7 +1051,7 @@ const ClienteDashboard = ({ user, onLogout }) => {
                       lineHeight: 1.4
                     }}
                   >
-                    Auto-repetición ON: lo que cargues queda como pedido fijo de ese día de la semana (los otros días no cambian). Si cargás solo el ítem que cambia, los demás de ese día se suman solos. Para dejar de repetir uno, destildalo acá o en la lista de la izquierda.
+                    Auto-repetición ON: un ítem nuevo va solo en este pedido, salvo que tildes "Repetir cada semana". Lo que ya se repite ese día sigue tildado y, si cargás solo el ítem que cambia, los demás de ese día se suman solos. Los otros días no cambian. Para dejar de repetir uno, destildalo acá o en la lista de la izquierda.
                   </div>
                 )}
                 <div className="form-group">
@@ -1193,7 +1205,9 @@ const ClienteDashboard = ({ user, onLogout }) => {
                 {newPedido.items.length > 0 && (
                   <div className="items-list">
                     <h4>Items en el Pedido ({newPedido.items.length})</h4>
-                    {newPedido.items.map(item => (
+                    {newPedido.items.map(item => {
+                      const repite = item.autoRepetir !== undefined ? item.autoRepetir : repiteItemPorDefecto(item);
+                      return (
                       <div key={item.id} className="item-card">
                         <div className="item-info">
                           <span className="item-raza">{item.raza}</span>
@@ -1202,14 +1216,14 @@ const ClienteDashboard = ({ user, onLogout }) => {
                         </div>
                         <div className="item-card-actions">
                           {autoRepetir && autoRepetirHabilitado && (
-                            <label className="item-auto-toggle" title="Si lo apagás, este ítem va en este pedido pero no se sigue copiando las semanas siguientes">
+                            <label className="item-auto-toggle" title="Tildalo solo si este ítem tiene que llegar igual todas las semanas ese día. Sin tilde, va solo en este pedido.">
                               <input
                                 type="checkbox"
-                                checked={item.autoRepetir !== false}
+                                checked={repite}
                                 onChange={() => setNewPedido({
                                   ...newPedido,
                                   items: newPedido.items.map((it) =>
-                                    it.id === item.id ? { ...it, autoRepetir: it.autoRepetir === false } : it
+                                    it.id === item.id ? { ...it, autoRepetir: !repite } : it
                                   )
                                 })}
                               />
@@ -1225,7 +1239,8 @@ const ClienteDashboard = ({ user, onLogout }) => {
                           </button>
                         </div>
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
 

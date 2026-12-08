@@ -21,7 +21,8 @@ const COLLECTIONS = {
   PEDIDOS: 'pedidos',
   NOTIFICACIONES: 'notificaciones',
   ANIMALES: 'animales',
-  EXTRACCIONES: 'extracciones'
+  EXTRACCIONES: 'extracciones',
+  DATALOGGER: 'datalogger_registros'
 };
 
 // Función helper para limpiar datos
@@ -162,7 +163,8 @@ export const userService = {
         'laboratorio4': 'lab123',
         'admin': 'admin123',
         'comercial': 'comercial123',
-        'cliente1': 'cliente123'
+        'cliente1': 'cliente123',
+        'herman': 'herman123'
       };
 
       console.log('Validando contraseña para usuario:', username, 'Role:', user.role);
@@ -1182,6 +1184,82 @@ export const animalService = {
     if (tasaCrecimiento > 0.5) return 'crecimiento_normal';
     if (tasaCrecimiento > 0.2) return 'crecimiento_lento';
     return 'sin_crecimiento';
+  }
+};
+
+// Servicio de registros del datalogger (transportista)
+export const dataloggerService = {
+  async createRegistro(registroData) {
+    try {
+      const cleanedData = cleanData(registroData);
+      const docRef = await addDoc(collection(db, COLLECTIONS.DATALOGGER), {
+        ...cleanedData,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+      return docRef.id;
+    } catch (error) {
+      console.error('Error guardando registro de datalogger:', error);
+      throw error;
+    }
+  },
+
+  async getRegistros({ clienteId = null, limitCount = 50 } = {}) {
+    try {
+      let q = query(
+        collection(db, COLLECTIONS.DATALOGGER),
+        orderBy('createdAt', 'desc')
+      );
+
+      if (clienteId) {
+        q = query(
+          collection(db, COLLECTIONS.DATALOGGER),
+          where('clienteId', '==', clienteId),
+          orderBy('createdAt', 'desc')
+        );
+      }
+
+      const querySnapshot = await getDocs(q);
+      const registros = querySnapshot.docs.map(docSnap => ({
+        id: docSnap.id,
+        ...docSnap.data()
+      }));
+
+      return typeof limitCount === 'number' ? registros.slice(0, limitCount) : registros;
+    } catch (error) {
+      console.error('Error obteniendo registros de datalogger:', error);
+      // Fallback sin orderBy por si falta el índice compuesto
+      try {
+        const snapshot = await getDocs(collection(db, COLLECTIONS.DATALOGGER));
+        let registros = snapshot.docs.map(docSnap => ({
+          id: docSnap.id,
+          ...docSnap.data()
+        }));
+        if (clienteId) {
+          registros = registros.filter(r => r.clienteId === clienteId);
+        }
+        registros.sort((a, b) => {
+          const ta = a.createdAt?.seconds || a.createdAt?.toMillis?.() || 0;
+          const tb = b.createdAt?.seconds || b.createdAt?.toMillis?.() || 0;
+          return tb - ta;
+        });
+        return typeof limitCount === 'number' ? registros.slice(0, limitCount) : registros;
+      } catch (fallbackError) {
+        console.error('Error en fallback de datalogger:', fallbackError);
+        return [];
+      }
+    }
+  },
+
+  async getRegistroById(registroId) {
+    try {
+      const docRef = doc(db, COLLECTIONS.DATALOGGER, registroId);
+      const docSnap = await getDoc(docRef);
+      return docSnap.exists() ? { id: docSnap.id, ...docSnap.data() } : null;
+    } catch (error) {
+      console.error('Error obteniendo registro de datalogger:', error);
+      return null;
+    }
   }
 };
 

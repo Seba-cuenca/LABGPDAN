@@ -79,6 +79,17 @@ const SYSTEM_USERS = [
     ciudad: 'Buenos Aires',
     provincia: 'Buenos Aires',
     codigoPostal: '1000'
+  },
+  {
+    username: 'herman',
+    role: 'transportista',
+    activo: true,
+    nombre: 'Herman',
+    email: 'herman@gpdan.com',
+    telefono: '',
+    empresa: 'GPDAN Argentina',
+    cargo: 'Transportista',
+    password: 'herman123'
   }
 ];
 
@@ -172,7 +183,8 @@ export const SYSTEM_CREDENTIALS = {
   'laboratorio3': 'lab123',
   'laboratorio4': 'lab123',
   'comercial': 'comercial123',
-  'cliente1': 'cliente123'
+  'cliente1': 'cliente123',
+  'herman': 'herman123'
 };
 
 // Función para mostrar credenciales

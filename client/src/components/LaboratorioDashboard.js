@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
-import { pedidoService, notificationService, userService, animalService } from '../services/firebaseService';
+import { pedidoService, notificationService, userService, animalService, dataloggerService } from '../services/firebaseService';
 import { generarPedidosAutoRepeticion } from '../services/autoRepeticionService';
 // Solo Firebase en producción
 import { generatePedidoPDF, generateReportesPDF, generateAnimalFichaPDF } from '../services/pdfService';
@@ -10,6 +10,7 @@ import { emailService } from '../services/emailService';
 import ConnectivityStatus from './ConnectivityStatus';
 import SyncNotification from './SyncNotification';
 import ManualUsuario from './ManualUsuario';
+import TransporteDataloggerChart from './TransporteDataloggerChart';
 
 const getPedidoItems = (pedido) => {
   if (pedido?.items && pedido.items.length > 0) {
@@ -102,6 +103,24 @@ const fechasSemana = (semanaKey) => {
 const etiquetaSemana = (semanaKey) => {
   const numero = numeroSemana(semanaKey);
   return numero ? `Sem ${numero} · ${fechasSemana(semanaKey)}` : fechasSemana(semanaKey);
+};
+
+// Días de la semana para el filtro de gráficos (índice = getDay(): 0 domingo ... 6 sábado)
+const DIAS_GRAFICO = [
+  { corto: 'Dom', plural: 'domingos' },
+  { corto: 'Lun', plural: 'lunes' },
+  { corto: 'Mar', plural: 'martes' },
+  { corto: 'Mié', plural: 'miércoles' },
+  { corto: 'Jue', plural: 'jueves' },
+  { corto: 'Vie', plural: 'viernes' },
+  { corto: 'Sáb', plural: 'sábados' }
+];
+
+// "2026-11-26" -> 4 (jueves)
+const diaSemanaDeFecha = (fechaKey) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(fechaKey || '');
+  if (!m) return null;
+  return new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))).getUTCDay();
 };
 
 // Colores fijos para las razas en el resumen por semana (mismo orden = mismo color)
@@ -235,6 +254,14 @@ const LaboratorioDashboard = ({ user, onLogout }) => {
   const [useFirebase, setUseFirebase] = useState(false);
   const [unsubscribePedidos, setUnsubscribePedidos] = useState(null);
   const [estadisticasQuejas, setEstadisticasQuejas] = useState(null);
+  const [registrosDatalogger, setRegistrosDatalogger] = useState([]);
+  const [clienteTransporteId, setClienteTransporteId] = useState(null);
+  const [registroTransporteDetalle, setRegistroTransporteDetalle] = useState(null);
+  const [loadingDatalogger, setLoadingDatalogger] = useState(false);
+  const [transporteSerie, setTransporteSerie] = useState('ambos'); // ambos | temperatura | humedad
+  const [transporteFiltroDesde, setTransporteFiltroDesde] = useState('');
+  const [transporteFiltroHasta, setTransporteFiltroHasta] = useState('');
+  const [transporteVentanaMin, setTransporteVentanaMin] = useState(0); // 0 = todo el viaje
 
   // Estados para sistema de operadores
   const [operadores, setOperadores] = useState([]);
@@ -251,13 +278,32 @@ const LaboratorioDashboard = ({ user, onLogout }) => {
     filtroSemanas: [],
     filtroFechaDesde: '',
     filtroFechaHasta: '',
-    filtroCliente: '',
-    filtroRaza: '',
+    filtroCliente: [], // ids de clientes elegidos; vacío = todos
+    filtroRaza: [], // razas elegidas; vacío = todas
+    filtroDias: [], // días de la semana elegidos (0 = domingo ... 6 = sábado); vacío = todos
     soloRazaExclusiva: false,
     filtroEstado: '',
     filtroLaboratorio: ''
   });
   const [datosGrafico, setDatosGrafico] = useState(null);
+  const [buscarClienteGrafico, setBuscarClienteGrafico] = useState('');
+  // Filtros de varios valores de los gráficos (vacío = todos). Aceptan también el formato viejo de un solo valor.
+  const comoLista = (v) => (Array.isArray(v) ? v : (v ? [v] : []));
+  const clientesElegidos = comoLista(graficoConfig.filtroCliente);
+  const razasElegidas = comoLista(graficoConfig.filtroRaza);
+  const diasElegidos = comoLista(graficoConfig.filtroDias);
+  const pasaClienteGrafico = (p) => !clientesElegidos.length || clientesElegidos.includes(p.clienteId);
+  const pasaRazaGrafico = (raza) => !razasElegidas.length || razasElegidas.includes(raza);
+  const pasaDiaGrafico = (fechaKey) => {
+    if (!diasElegidos.length) return true;
+    const dia = diaSemanaDeFecha(fechaKey);
+    return dia !== null && diasElegidos.includes(dia);
+  };
+  const alternarEnFiltro = (campo, valor) => {
+    const actual = comoLista(graficoConfig[campo]);
+    const nuevo = actual.includes(valor) ? actual.filter(v => v !== valor) : [...actual, valor];
+    setGraficoConfig({ ...graficoConfig, [campo]: nuevo });
+  };
   const [animales, setAnimales] = useState([]);
   const [ultimaActualizacionAnimales, setUltimaActualizacionAnimales] = useState(null);
   const [showAnimalForm, setShowAnimalForm] = useState(false);
@@ -301,6 +347,7 @@ const LaboratorioDashboard = ({ user, onLogout }) => {
       fetchAnalisis();
       fetchClientes();
       fetchEstadisticasQuejas();
+      fetchRegistrosDatalogger();
 
       // Ejecutar cierre automático de pedidos vencidos
       cerrarPedidosVencidos();
@@ -1412,6 +1459,193 @@ Email: ${remitente}`;
     }
   };
 
+  const fetchRegistrosDatalogger = async () => {
+    if (user?.role !== 'admin') return;
+    setLoadingDatalogger(true);
+    try {
+      const regs = await dataloggerService.getRegistros({ limitCount: 100 });
+      setRegistrosDatalogger(regs || []);
+    } catch (error) {
+      console.error('Error al cargar registros de datalogger:', error);
+      setRegistrosDatalogger([]);
+    } finally {
+      setLoadingDatalogger(false);
+    }
+  };
+
+  const registrosDeCliente = (clienteId) =>
+    (registrosDatalogger || []).filter((r) => r.clienteId === clienteId);
+
+  const rangoCompletoTransporte = (registro) => {
+    const lecturas = Array.isArray(registro?.lecturas) ? registro.lecturas : [];
+    if (!lecturas.length) return null;
+    const tiempos = lecturas.map(timestampDeLectura).filter((t) => t != null);
+    if (!tiempos.length) return null;
+    return { minMs: Math.min(...tiempos), maxMs: Math.max(...tiempos) };
+  };
+
+  const resetFiltrosTransporte = (registro) => {
+    const lecturas = Array.isArray(registro?.lecturas) ? registro.lecturas : [];
+    setTransporteSerie('ambos');
+    setTransporteVentanaMin(0);
+    if (!lecturas.length) {
+      setTransporteFiltroDesde('');
+      setTransporteFiltroHasta('');
+      return;
+    }
+    setTransporteFiltroDesde(lecturas[0].timestamp || '');
+    setTransporteFiltroHasta(lecturas[lecturas.length - 1].timestamp || '');
+  };
+
+  const aplicarVentanaTransporte = (registro, minutos, anclaMs = null) => {
+    const rango = rangoCompletoTransporte(registro);
+    if (!rango) return;
+    if (!minutos || minutos <= 0) {
+      setTransporteVentanaMin(0);
+      setTransporteFiltroDesde(new Date(rango.minMs).toISOString());
+      setTransporteFiltroHasta(new Date(rango.maxMs).toISOString());
+      return;
+    }
+    const duracion = minutos * 60 * 1000;
+    const total = Math.max(1, rango.maxMs - rango.minMs);
+    const ventana = Math.min(duracion, total);
+    let desde = anclaMs != null ? anclaMs : (transporteFiltroDesde ? new Date(transporteFiltroDesde).getTime() : rango.minMs);
+    if (Number.isNaN(desde)) desde = rango.minMs;
+    desde = Math.max(rango.minMs, Math.min(desde, rango.maxMs - ventana));
+    const hasta = desde + ventana;
+    setTransporteVentanaMin(minutos);
+    setTransporteFiltroDesde(new Date(desde).toISOString());
+    setTransporteFiltroHasta(new Date(hasta).toISOString());
+  };
+
+  const desplazarVentanaTransporte = (registro, pct) => {
+    const rango = rangoCompletoTransporte(registro);
+    if (!rango) return;
+    const total = Math.max(1, rango.maxMs - rango.minMs);
+    const desdeActual = transporteFiltroDesde ? new Date(transporteFiltroDesde).getTime() : rango.minMs;
+    const hastaActual = transporteFiltroHasta ? new Date(transporteFiltroHasta).getTime() : rango.maxMs;
+    let ventana = Math.max(60 * 1000, hastaActual - desdeActual);
+    if (transporteVentanaMin > 0) {
+      ventana = Math.min(transporteVentanaMin * 60 * 1000, total);
+    }
+    const maxDesde = Math.max(rango.minMs, rango.maxMs - ventana);
+    const desde = rango.minMs + (pct / 100) * (maxDesde - rango.minMs);
+    setTransporteFiltroDesde(new Date(desde).toISOString());
+    setTransporteFiltroHasta(new Date(Math.min(rango.maxMs, desde + ventana)).toISOString());
+  };
+
+  const pctVentanaTransporte = (registro) => {
+    const rango = rangoCompletoTransporte(registro);
+    if (!rango) return 0;
+    const total = Math.max(1, rango.maxMs - rango.minMs);
+    const desdeActual = transporteFiltroDesde ? new Date(transporteFiltroDesde).getTime() : rango.minMs;
+    const hastaActual = transporteFiltroHasta ? new Date(transporteFiltroHasta).getTime() : rango.maxMs;
+    const ventana = Math.max(60 * 1000, hastaActual - desdeActual);
+    const maxDesde = Math.max(rango.minMs, rango.maxMs - ventana);
+    if (maxDesde <= rango.minMs) return 0;
+    return Math.round(((desdeActual - rango.minMs) / (maxDesde - rango.minMs)) * 100);
+  };
+
+  const pctRangoTransporte = (registro) => {
+    const rango = rangoCompletoTransporte(registro);
+    if (!rango) return { left: 0, width: 100 };
+    const total = Math.max(1, rango.maxMs - rango.minMs);
+    const desdeActual = transporteFiltroDesde ? new Date(transporteFiltroDesde).getTime() : rango.minMs;
+    const hastaActual = transporteFiltroHasta ? new Date(transporteFiltroHasta).getTime() : rango.maxMs;
+    const left = ((desdeActual - rango.minMs) / total) * 100;
+    const width = ((hastaActual - desdeActual) / total) * 100;
+    return {
+      left: Math.max(0, Math.min(100, left)),
+      width: Math.max(1, Math.min(100 - left, width))
+    };
+  };
+
+  const abrirTransporteCliente = (clienteId, registroId = null) => {
+    setClienteTransporteId(clienteId);
+    const delCliente = registrosDeCliente(clienteId);
+    if (!delCliente.length) {
+      setRegistroTransporteDetalle(null);
+      resetFiltrosTransporte(null);
+      return;
+    }
+    const elegido = registroId
+      ? delCliente.find((r) => r.id === registroId) || delCliente[0]
+      : delCliente[0];
+    setRegistroTransporteDetalle(elegido);
+    resetFiltrosTransporte(elegido);
+  };
+
+  const etiquetaHoraTransporte = (lectura) => {
+    if (!lectura) return '';
+    if (lectura.fechaTexto && /\d{1,2}:\d{2}/.test(lectura.fechaTexto)) {
+      const partes = String(lectura.fechaTexto).trim().split(/\s+/);
+      const hora = partes[1] || partes[0];
+      const fecha = partes[0].includes('/') ? partes[0].slice(0, 5) : '';
+      return fecha ? `${fecha} ${hora.slice(0, 5)}` : hora.slice(0, 5);
+    }
+    if (lectura.timestamp) {
+      const d = new Date(lectura.timestamp);
+      if (!Number.isNaN(d.getTime())) {
+        const dd = String(d.getDate()).padStart(2, '0');
+        const mm = String(d.getMonth() + 1).padStart(2, '0');
+        const hh = String(d.getHours()).padStart(2, '0');
+        const mi = String(d.getMinutes()).padStart(2, '0');
+        return `${dd}/${mm} ${hh}:${mi}`;
+      }
+    }
+    return '';
+  };
+
+  const timestampDeLectura = (lectura) => {
+    if (lectura?.timestamp) {
+      const t = new Date(lectura.timestamp).getTime();
+      if (!Number.isNaN(t)) return t;
+    }
+    if (lectura?.fechaTexto) {
+      const m = String(lectura.fechaTexto).trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})\s+(\d{1,2}):(\d{2})/);
+      if (m) {
+        return new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1]), Number(m[4]), Number(m[5])).getTime();
+      }
+    }
+    return null;
+  };
+
+  const lecturasTransporteFiltradas = (registro, maxPuntos = 120) => {
+    let lecturas = Array.isArray(registro?.lecturas) ? [...registro.lecturas] : [];
+    if (!lecturas.length) return [];
+
+    const desdeMs = transporteFiltroDesde ? new Date(transporteFiltroDesde).getTime() : null;
+    const hastaMs = transporteFiltroHasta ? new Date(transporteFiltroHasta).getTime() : null;
+
+    if (desdeMs || hastaMs) {
+      lecturas = lecturas.filter((l) => {
+        const t = timestampDeLectura(l);
+        if (t == null) return true;
+        if (desdeMs && t < desdeMs) return false;
+        if (hastaMs && t > hastaMs) return false;
+        return true;
+      });
+    }
+
+    if (lecturas.length <= maxPuntos) return lecturas;
+    const step = Math.ceil(lecturas.length / maxPuntos);
+    return lecturas.filter((_, i) => i % step === 0 || i === lecturas.length - 1);
+  };
+
+  const toInputDateTimeLocal = (isoOrEmpty) => {
+    if (!isoOrEmpty) return '';
+    const d = new Date(isoOrEmpty);
+    if (Number.isNaN(d.getTime())) return '';
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  };
+
+  const fromInputDateTimeLocal = (valor) => {
+    if (!valor) return '';
+    const d = new Date(valor);
+    return Number.isNaN(d.getTime()) ? '' : d.toISOString();
+  };
+
   const cerrarPedidosVencidos = async () => {
     try {
       const pedidosCerrados = await pedidoService.cerrarPedidosVencidos();
@@ -1537,7 +1771,8 @@ Email: ${remitente}`;
 
     // Entre qué fechas hay pedidos (sin contar el filtro de fechas), para avisar cuando no hay datos
     const fechasDisponibles = pedidosFiltrados
-      .filter(p => !graficoConfig.filtroCliente || p.clienteId === graficoConfig.filtroCliente)
+      .filter(pasaClienteGrafico)
+      .filter(p => pasaDiaGrafico(fechaDe(p)))
       .map(p => fechaDe(p))
       .filter(Boolean)
       .sort();
@@ -1557,11 +1792,10 @@ Email: ${remitente}`;
       });
     }
 
-    if (graficoConfig.filtroCliente) {
-      pedidosFiltrados = pedidosFiltrados.filter(p =>
-        p.clienteId === graficoConfig.filtroCliente
-      );
-    }
+    pedidosFiltrados = pedidosFiltrados.filter(pasaClienteGrafico);
+
+    // Días de la semana (ej. solo los jueves), según la fecha elegida en "Filtrar fechas por"
+    pedidosFiltrados = pedidosFiltrados.filter(p => pasaDiaGrafico(fechaDe(p)));
 
     if (graficoConfig.filtroEstado) {
       pedidosFiltrados = pedidosFiltrados.filter(p =>
@@ -1571,7 +1805,7 @@ Email: ${remitente}`;
 
     // Raza y laboratorio filtran renglones: solo se cuentan las dosis que cumplen
     const itemsDePedido = (pedido) => getPedidoItems(pedido).filter(item => {
-      if (graficoConfig.filtroRaza && item.raza !== graficoConfig.filtroRaza) return false;
+      if (!pasaRazaGrafico(item.raza)) return false;
       if (graficoConfig.filtroLaboratorio) {
         const quiereAgd = graficoConfig.filtroLaboratorio === 'AGD';
         if (!!item.agd !== quiereAgd) return false;
@@ -1582,12 +1816,12 @@ Email: ${remitente}`;
     // "Solo clientes que compran únicamente esta raza": en el período y filtros elegidos,
     // quedan solo los clientes cuyos pedidos son todos de la raza elegida
     let clientesExclusivos = null;
-    if (graficoConfig.filtroRaza && graficoConfig.soloRazaExclusiva) {
+    if (razasElegidas.length && graficoConfig.soloRazaExclusiva) {
       clientesExclusivos = clientesConRazaExclusiva(pedidosFiltrados);
       pedidosFiltrados = pedidosFiltrados.filter(p => clientesExclusivos.has(p.clienteId));
     }
 
-    if (graficoConfig.filtroRaza || graficoConfig.filtroLaboratorio) {
+    if (razasElegidas.length || graficoConfig.filtroLaboratorio) {
       pedidosFiltrados = pedidosFiltrados.filter(p => itemsDePedido(p).length > 0);
     }
 
@@ -1734,14 +1968,20 @@ Email: ${remitente}`;
       else if (desde) partes.push(`${queFecha} desde la semana ${numeroSemana(semanaDe(desde))} (Dom ${fmt(desde)})`);
       else if (hasta) partes.push(`${queFecha} hasta la semana ${numeroSemana(semanaDe(hasta))} (termina el Sáb ${fmt(hasta)})`);
       else partes.push('Todas las fechas');
-      if (graficoConfig.filtroCliente) {
-        const c = clientes.find(x => x.id === graficoConfig.filtroCliente);
-        partes.push(c?.empresa || c?.razonSocial || c?.username || 'Cliente elegido');
+      if (clientesElegidos.length) {
+        partes.push(clientesElegidos.map(id => {
+          const c = clientes.find(x => x.id === id);
+          return c?.empresa || c?.razonSocial || c?.username || 'Cliente elegido';
+        }).join(' + '));
       }
-      if (graficoConfig.filtroRaza) {
+      if (diasElegidos.length) {
+        partes.push(`Solo ${[...diasElegidos].sort().map(d => DIAS_GRAFICO[d].plural).join(', ')}`);
+      }
+      if (razasElegidas.length) {
+        const nombres = razasElegidas.map(nombreRaza).join(' y ');
         partes.push(clientesExclusivos
-          ? `Solo clientes que compran únicamente ${nombreRaza(graficoConfig.filtroRaza)}`
-          : `Raza ${nombreRaza(graficoConfig.filtroRaza)}`);
+          ? `Solo clientes que compran únicamente ${nombres}`
+          : `Raza${razasElegidas.length === 1 ? '' : 's'} ${nombres}`);
       }
       if (graficoConfig.filtroLaboratorio) partes.push(`Solo ${graficoConfig.filtroLaboratorio}`);
       if (graficoConfig.filtroEstado) partes.push(ESTADOS_GRAFICO[graficoConfig.filtroEstado]);
@@ -1814,8 +2054,8 @@ Email: ${remitente}`;
     const total = values.reduce((sum, val) => sum + val, 0);
     const fmtLargo = (k) => `${fechaCorta(k)}/${k.slice(0, 4)}`;
     const avisoSinDatos = !disponible
-      ? (graficoConfig.filtroCliente ? 'Este cliente no tiene pedidos cargados.' : 'No hay pedidos cargados.')
-      : `${graficoConfig.filtroCliente ? 'Este cliente tiene' : 'Hay'} ${disponible.pedidos} pedido${disponible.pedidos === 1 ? '' : 's'} con ${graficoConfig.fechaBase === 'pedido' ? 'fecha de carga' : 'llegada'} ${disponible.desde === disponible.hasta ? `el ${fmtLargo(disponible.desde)}` : `entre el ${fmtLargo(disponible.desde)} y el ${fmtLargo(disponible.hasta)}`}. Elegí fechas dentro de ese período o sacá algún filtro.`;
+      ? (clientesElegidos.length === 1 ? 'Este cliente no tiene pedidos cargados.' : clientesElegidos.length ? 'Estos clientes no tienen pedidos cargados.' : 'No hay pedidos cargados.')
+      : `${clientesElegidos.length === 1 ? 'Este cliente tiene' : clientesElegidos.length ? 'Estos clientes tienen' : 'Hay'} ${disponible.pedidos} pedido${disponible.pedidos === 1 ? '' : 's'} con ${graficoConfig.fechaBase === 'pedido' ? 'fecha de carga' : 'llegada'} ${disponible.desde === disponible.hasta ? `el ${fmtLargo(disponible.desde)}` : `entre el ${fmtLargo(disponible.desde)} y el ${fmtLargo(disponible.hasta)}`}. Elegí fechas dentro de ese período o sacá algún filtro.`;
 
     setDatosGrafico({
       avisoSinDatos,
@@ -1901,28 +2141,30 @@ Email: ${remitente}`;
         (razasPorCliente[p.clienteId] = razasPorCliente[p.clienteId] || new Set()).add(item.raza);
       });
     });
+    // Con varias razas elegidas: clientes que no compran ninguna raza fuera de esas
     return new Set(Object.entries(razasPorCliente)
-      .filter(([, razas]) => razas.size === 1 && razas.has(graficoConfig.filtroRaza))
+      .filter(([, razas]) => razas.size > 0 && [...razas].every(r => razasElegidas.includes(r)))
       .map(([clienteId]) => clienteId));
   }
 
   const semanasParaGrafico = (() => {
     const porSemana = {};
     const itemsQueCuentan = (p) => getPedidoItems(p).filter(item => {
-      if (graficoConfig.filtroRaza && item.raza !== graficoConfig.filtroRaza) return false;
+      if (!pasaRazaGrafico(item.raza)) return false;
       if (graficoConfig.filtroLaboratorio && !!item.agd !== (graficoConfig.filtroLaboratorio === 'AGD')) return false;
       return true;
     });
     const base = (pedidosGraficos || []).filter(pedidoCuentaEnGraficos).filter(p =>
-      (!graficoConfig.filtroCliente || p.clienteId === graficoConfig.filtroCliente) &&
+      pasaClienteGrafico(p) &&
+      pasaDiaGrafico(fechaGraficoDe(p, graficoConfig.fechaBase)) &&
       (!graficoConfig.filtroEstado || grupoEstadoGrafico(p) === graficoConfig.filtroEstado));
     // En la lista de semanas, "únicamente esta raza" se mira sobre todo el historial
-    const exclusivos = graficoConfig.filtroRaza && graficoConfig.soloRazaExclusiva
+    const exclusivos = razasElegidas.length && graficoConfig.soloRazaExclusiva
       ? clientesConRazaExclusiva(base) : null;
     base.forEach(p => {
       if (exclusivos && !exclusivos.has(p.clienteId)) return;
       const items = itemsQueCuentan(p);
-      if ((graficoConfig.filtroRaza || graficoConfig.filtroLaboratorio) && !items.length) return;
+      if ((razasElegidas.length || graficoConfig.filtroLaboratorio) && !items.length) return;
       const semana = semanaDe(fechaGraficoDe(p, graficoConfig.fechaBase));
       if (!semana) return;
       if (!porSemana[semana]) porSemana[semana] = { pedidos: 0, dosis: 0 };
@@ -4396,8 +4638,11 @@ Email: ${remitente}`;
               <h3>Análisis de Quejas y Satisfacción</h3>
               <button
                 className="btn btn-primary"
-                onClick={fetchEstadisticasQuejas}
-                disabled={loading}
+                onClick={() => {
+                  fetchEstadisticasQuejas();
+                  fetchRegistrosDatalogger();
+                }}
+                disabled={loading || loadingDatalogger}
               >
                 🔄 Actualizar Datos
               </button>
@@ -4445,36 +4690,217 @@ Email: ${remitente}`;
                   </div>
                 </div>
 
+                {/* Transporte / Datalogger */}
+                <div className="transporte-section">
+                  <h4>Transporte / Datalogger</h4>
+                  <p className="transporte-help">
+                    Cargas del chofer (Herman). Tocá un cliente abajo o una carga para ver temperatura y humedad del viaje.
+                  </p>
+                  {loadingDatalogger ? (
+                    <p className="loading-message">Cargando registros de transporte...</p>
+                  ) : registrosDatalogger.length === 0 ? (
+                    <p className="no-quejas">Todavía no hay cargas de datalogger.</p>
+                  ) : (
+                    <div className="transporte-lista">
+                      {registrosDatalogger.slice(0, 12).map((reg) => (
+                        <button
+                          type="button"
+                          key={reg.id}
+                          className={`transporte-item ${registroTransporteDetalle?.id === reg.id ? 'activa' : ''}`}
+                          onClick={() => abrirTransporteCliente(reg.clienteId, reg.id)}
+                        >
+                          <strong>{reg.clienteNombre || 'Cliente'}</strong>
+                          <span>{reg.fechaInicio} → {reg.fechaFin}</span>
+                          <span>
+                            {reg.tempMin}°C / {reg.tempMax}°C · {reg.cantidadLecturas} lecturas
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  {clienteTransporteId && (
+                    <div className="transporte-detalle">
+                      <div className="transporte-detalle-header">
+                        <h5>
+                          Datos de transporte ·{' '}
+                          {registroTransporteDetalle?.clienteNombre ||
+                            estadisticasQuejas.quejasPorCliente?.[clienteTransporteId]?.empresa ||
+                            'Cliente'}
+                        </h5>
+                        <button
+                          type="button"
+                          className="btn btn-secondary"
+                          onClick={() => {
+                            setClienteTransporteId(null);
+                            setRegistroTransporteDetalle(null);
+                          }}
+                        >
+                          Cerrar
+                        </button>
+                      </div>
+
+                      {registrosDeCliente(clienteTransporteId).length === 0 ? (
+                        <p className="no-quejas">Este cliente todavía no tiene cargas de datalogger.</p>
+                      ) : (
+                        <>
+                          {registrosDeCliente(clienteTransporteId).length > 1 && (
+                            <div className="transporte-cargas-mini">
+                              {registrosDeCliente(clienteTransporteId).map((reg) => (
+                                <button
+                                  type="button"
+                                  key={reg.id}
+                                  className={registroTransporteDetalle?.id === reg.id ? 'activa' : ''}
+                                  onClick={() => {
+                                    setRegistroTransporteDetalle(reg);
+                                    resetFiltrosTransporte(reg);
+                                  }}
+                                >
+                                  {reg.fechaInicio}
+                                </button>
+                              ))}
+                            </div>
+                          )}
+
+                          {registroTransporteDetalle && (
+                            <>
+                              <div className="transporte-resumen-grid">
+                                <div><span>Dispositivo</span><strong>{registroTransporteDetalle.dispositivo || 'ITH'}</strong></div>
+                                <div><span>Archivo</span><strong>{registroTransporteDetalle.archivoNombre || '—'}</strong></div>
+                                <div><span>Chofer</span><strong>{registroTransporteDetalle.transportistaNombre || registroTransporteDetalle.transportistaUsername || 'Herman'}</strong></div>
+                                <div><span>Lecturas</span><strong>{registroTransporteDetalle.cantidadLecturas}</strong></div>
+                                <div><span>Temp. mín</span><strong>{registroTransporteDetalle.tempMin}°C</strong></div>
+                                <div><span>Temp. máx</span><strong>{registroTransporteDetalle.tempMax}°C</strong></div>
+                                <div><span>Temp. prom</span><strong>{registroTransporteDetalle.tempPromedio}°C</strong></div>
+                                <div><span>Humedad</span><strong>
+                                  {registroTransporteDetalle.humedadMin != null
+                                    ? `${registroTransporteDetalle.humedadMin}% · ${registroTransporteDetalle.humedadMax}%`
+                                    : '—'}
+                                </strong></div>
+                              </div>
+
+                              <TransporteDataloggerChart
+                                registro={registroTransporteDetalle}
+                                serie={transporteSerie}
+                                onSerieChange={setTransporteSerie}
+                                filtroDesde={transporteFiltroDesde}
+                                filtroHasta={transporteFiltroHasta}
+                                onFiltroChange={(desde, hasta) => {
+                                  setTransporteFiltroDesde(desde);
+                                  setTransporteFiltroHasta(hasta);
+                                }}
+                                ventanaMin={transporteVentanaMin}
+                                onVentanaChange={setTransporteVentanaMin}
+                              />
+
+                              <details className="transporte-lecturas">
+                                <summary>Ver primeras / últimas lecturas del rango</summary>
+                                <div className="transporte-lecturas-tabla">
+                                  <table>
+                                    <thead>
+                                      <tr>
+                                        <th>Fecha/hora</th>
+                                        <th>Temp °C</th>
+                                        <th>Humedad %</th>
+                                      </tr>
+                                    </thead>
+                                    <tbody>
+                                      {lecturasTransporteFiltradas(registroTransporteDetalle, 9999).slice(0, 8).map((l, i) => (
+                                        <tr key={`ini-${i}`}>
+                                          <td>{l.fechaTexto}</td>
+                                          <td>{l.temperatura}</td>
+                                          <td>{l.humedad ?? '—'}</td>
+                                        </tr>
+                                      ))}
+                                      {lecturasTransporteFiltradas(registroTransporteDetalle, 9999).length > 16 && (
+                                        <tr><td colSpan={3}>…</td></tr>
+                                      )}
+                                      {lecturasTransporteFiltradas(registroTransporteDetalle, 9999).slice(-8).map((l, i) => (
+                                        <tr key={`fin-${i}`}>
+                                          <td>{l.fechaTexto}</td>
+                                          <td>{l.temperatura}</td>
+                                          <td>{l.humedad ?? '—'}</td>
+                                        </tr>
+                                      ))}
+                                    </tbody>
+                                  </table>
+                                </div>
+                              </details>
+                            </>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  )}
+                </div>
+
                 {/* Quejas por Cliente */}
                 <div className="quejas-por-cliente">
                   <h4>Análisis por Cliente</h4>
+                  <p className="transporte-help">Hacé clic en un cliente para ver sus datos de transporte (si Herman cargó el datalogger).</p>
                   <div className="clientes-quejas-list">
-                    {Object.entries(estadisticasQuejas.quejasPorCliente)
-                      .sort(([, a], [, b]) => (b.conQuejas / b.total) - (a.conQuejas / a.total))
-                      .slice(0, 10)
-                      .map(([clienteId, stats]) => (
-                        <div key={clienteId} className="cliente-queja-item">
-                          <div className="cliente-info">
-                            <strong>{stats.empresa}</strong>
-                            <span className="cliente-stats">
-                              {stats.total} pedidos - {stats.conQuejas} quejas
-                            </span>
-                          </div>
-                          <div className="satisfaccion-bar">
-                            <div
-                              className="satisfaccion-fill"
-                              style={{
-                                width: `${((stats.total - stats.conQuejas) / stats.total) * 100}%`,
-                                backgroundColor: stats.conQuejas === 0 ? '#28a745' :
-                                  stats.conQuejas / stats.total > 0.3 ? '#dc3545' : '#ffc107'
-                              }}
-                            ></div>
-                            <span className="satisfaccion-text">
-                              {Math.round(((stats.total - stats.conQuejas) / stats.total) * 100)}% satisfacción
-                            </span>
-                          </div>
-                        </div>
-                      ))}
+                    {(() => {
+                      const mapa = { ...(estadisticasQuejas.quejasPorCliente || {}) };
+                      (registrosDatalogger || []).forEach((reg) => {
+                        if (!mapa[reg.clienteId]) {
+                          mapa[reg.clienteId] = {
+                            empresa: reg.clienteNombre || 'Cliente',
+                            total: 0,
+                            conQuejas: 0,
+                            soloTransporte: true
+                          };
+                        }
+                      });
+                      return Object.entries(mapa)
+                        .sort(([, a], [, b]) => {
+                          const sa = a.total ? (a.conQuejas / a.total) : 0;
+                          const sb = b.total ? (b.conQuejas / b.total) : 0;
+                          return sb - sa;
+                        })
+                        .slice(0, 15)
+                        .map(([clienteId, stats]) => {
+                          const cargas = registrosDeCliente(clienteId).length;
+                          const activo = clienteTransporteId === clienteId;
+                          return (
+                            <button
+                              type="button"
+                              key={clienteId}
+                              className={`cliente-queja-item clickable ${activo ? 'activa' : ''}`}
+                              onClick={() => abrirTransporteCliente(clienteId)}
+                            >
+                              <div className="cliente-info">
+                                <strong>{stats.empresa}</strong>
+                                <span className="cliente-stats">
+                                  {stats.soloTransporte
+                                    ? `${cargas} carga(s) de transporte`
+                                    : `${stats.total} pedidos - ${stats.conQuejas} quejas`}
+                                  {cargas > 0 && !stats.soloTransporte ? ` · ${cargas} transporte` : ''}
+                                </span>
+                              </div>
+                              {!stats.soloTransporte && (
+                                <div className="satisfaccion-bar">
+                                  <div
+                                    className="satisfaccion-fill"
+                                    style={{
+                                      width: `${((stats.total - stats.conQuejas) / stats.total) * 100}%`,
+                                      backgroundColor: stats.conQuejas === 0 ? '#28a745' :
+                                        stats.conQuejas / stats.total > 0.3 ? '#dc3545' : '#ffc107'
+                                    }}
+                                  ></div>
+                                  <span className="satisfaccion-text">
+                                    {Math.round(((stats.total - stats.conQuejas) / stats.total) * 100)}% satisfacción
+                                  </span>
+                                </div>
+                              )}
+                              {cargas > 0 && (
+                                <div className="cliente-transporte-badge">
+                                  Ver datalogger ({cargas})
+                                </div>
+                              )}
+                            </button>
+                          );
+                        });
+                    })()}
                   </div>
                 </div>
 
@@ -4693,40 +5119,100 @@ Email: ${remitente}`;
                   </div>
 
                   <div className="config-group">
-                    <label>Filtrar por Cliente:</label>
-                    <select
-                      value={graficoConfig.filtroCliente}
-                      onChange={(e) => setGraficoConfig({ ...graficoConfig, filtroCliente: e.target.value })}
-                    >
-                      <option value="">Todos los clientes</option>
-                      {clientes.map(cliente => (
-                        <option key={cliente.id} value={cliente.id}>
-                          {cliente.empresa || cliente.razonSocial || cliente.username}
-                        </option>
+                    <label>Filtrar por día de la semana:</label>
+                    <div className="filtro-chips">
+                      {DIAS_GRAFICO.map((dia, indice) => (
+                        <label key={dia.corto} className={`filtro-chip${diasElegidos.includes(indice) ? ' activa' : ''}`}>
+                          <input
+                            type="checkbox"
+                            checked={diasElegidos.includes(indice)}
+                            onChange={() => alternarEnFiltro('filtroDias', indice)}
+                          />
+                          {dia.corto}
+                        </label>
                       ))}
-                    </select>
+                    </div>
+                    <small className="filtro-ayuda">
+                      {diasElegidos.length
+                        ? `Solo ${[...diasElegidos].sort().map(d => DIAS_GRAFICO[d].plural).join(', ')}`
+                        : 'Ninguno marcado: todos los días'}
+                    </small>
+                  </div>
+
+                  <div className="config-group">
+                    <label>Filtrar por Cliente:</label>
+                    <div className="semanas-acciones">
+                      <span>
+                        {clientesElegidos.length
+                          ? `${clientesElegidos.length} elegido${clientesElegidos.length === 1 ? '' : 's'}`
+                          : 'Ninguno: todos los clientes'}
+                      </span>
+                      <button
+                        type="button"
+                        className="semanas-btn"
+                        onClick={() => setGraficoConfig({ ...graficoConfig, filtroCliente: [] })}
+                        disabled={!clientesElegidos.length}
+                      >
+                        Limpiar
+                      </button>
+                    </div>
+                    <input
+                      type="text"
+                      className="filtro-buscar"
+                      placeholder="Buscar cliente..."
+                      value={buscarClienteGrafico}
+                      onChange={(e) => setBuscarClienteGrafico(e.target.value)}
+                    />
+                    <div className="semanas-lista filtro-lista">
+                      {[...clientes]
+                        .map(c => ({ id: c.id, nombre: c.empresa || c.razonSocial || c.username || 'Cliente' }))
+                        .filter(c => clientesElegidos.includes(c.id)
+                          || c.nombre.toLowerCase().includes(buscarClienteGrafico.trim().toLowerCase()))
+                        .sort((a, b) => (clientesElegidos.includes(b.id) - clientesElegidos.includes(a.id))
+                          || a.nombre.localeCompare(b.nombre))
+                        .map(c => (
+                          <label key={c.id} className={`semana-opcion${clientesElegidos.includes(c.id) ? ' activa' : ''}`}>
+                            <input
+                              type="checkbox"
+                              checked={clientesElegidos.includes(c.id)}
+                              onChange={() => alternarEnFiltro('filtroCliente', c.id)}
+                            />
+                            <span className="semana-texto">{c.nombre}</span>
+                          </label>
+                        ))}
+                    </div>
                   </div>
 
                   <div className="config-group">
                     <label>Filtrar por Raza:</label>
-                    <select
-                      value={graficoConfig.filtroRaza}
-                      onChange={(e) => setGraficoConfig({ ...graficoConfig, filtroRaza: e.target.value })}
-                    >
-                      <option value="">Todas las razas</option>
-                      <option value="yorkshire">Yorkshire</option>
-                      <option value="duroc">Duroc</option>
-                      <option value="landrace">Landrace</option>
-                      <option value="hybrid">Hybrid</option>
-                    </select>
-                    {graficoConfig.filtroRaza && (
+                    <div className="filtro-chips">
+                      {[
+                        { id: 'yorkshire', nombre: 'Yorkshire' },
+                        { id: 'duroc', nombre: 'Duroc' },
+                        { id: 'landrace', nombre: 'Landrace' },
+                        { id: 'hybrid', nombre: 'Hybrid' }
+                      ].map(r => (
+                        <label key={r.id} className={`filtro-chip${razasElegidas.includes(r.id) ? ' activa' : ''}`}>
+                          <input
+                            type="checkbox"
+                            checked={razasElegidas.includes(r.id)}
+                            onChange={() => alternarEnFiltro('filtroRaza', r.id)}
+                          />
+                          {r.nombre}
+                        </label>
+                      ))}
+                    </div>
+                    <small className="filtro-ayuda">
+                      {razasElegidas.length ? `Solo ${razasElegidas.join(' y ')}` : 'Ninguna marcada: todas las razas'}
+                    </small>
+                    {razasElegidas.length > 0 && (
                       <label className="check-raza-exclusiva">
                         <input
                           type="checkbox"
                           checked={graficoConfig.soloRazaExclusiva}
                           onChange={(e) => setGraficoConfig({ ...graficoConfig, soloRazaExclusiva: e.target.checked })}
                         />
-                        Solo clientes que compran únicamente esta raza
+                        Solo clientes que compran únicamente {razasElegidas.length === 1 ? 'esta raza' : 'estas razas'}
                       </label>
                     )}
                   </div>

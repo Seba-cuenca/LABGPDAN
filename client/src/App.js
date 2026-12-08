@@ -4,6 +4,7 @@ import Login from './components/Login';
 import ClienteDashboard from './components/ClienteDashboard';
 import LaboratorioDashboard from './components/LaboratorioDashboard';
 import ComercialDashboard from './components/ComercialDashboard';
+import TransportistaDashboard from './components/TransportistaDashboard';
 import QRScanner from './components/QRScanner';
 import FirebaseToggle from './components/FirebaseToggle';
 import BackgroundImages from './components/BackgroundImages';
@@ -64,6 +65,8 @@ function App() {
                   <ClienteDashboard user={user} onLogout={handleLogout} />
                 ) : user.role === 'comercial' ? (
                   <ComercialDashboard user={user} onLogout={handleLogout} />
+                ) : user.role === 'transportista' ? (
+                  <TransportistaDashboard user={user} onLogout={handleLogout} />
                 ) : user.role === 'laboratorio' || user.role === 'admin' ? (
                   <LaboratorioDashboard user={user} onLogout={handleLogout} />
                 ) : (

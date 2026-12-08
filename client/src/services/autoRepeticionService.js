@@ -41,9 +41,11 @@ export const fusionarPlantillaItems = (plantillaItems, nuevosItems, { masterOn =
     const n = normalizarItemPlantilla(item, item?.autoRepetir !== false && masterOn);
     if (!n.raza || n.raza === 'n/a' || n.cantidad <= 0) return;
     const prev = mapa.get(claveItem(n));
+    // Sin elección del cliente: sigue como estaba ese ítem en el día; si es nuevo, usa masterOn.
+    // Si el cliente tildó o destildó "Repetir cada semana", manda lo que eligió.
     const autoRepetir = item.autoRepetir === undefined
       ? (prev ? prev.autoRepetir !== false : masterOn)
-      : !!item.autoRepetir && masterOn;
+      : !!item.autoRepetir;
     mapa.set(claveItem(n), { ...n, autoRepetir });
   });
   return Array.from(mapa.values());
@@ -125,22 +127,6 @@ export const buscarPedidoMismaFecha = (pedidos, clienteId, fechaKey) => {
   return mismos.find(esPedidoAuto) || mismos[0];
 };
 
-const getPedidoItems = (pedido) => {
-  if (pedido?.items && pedido.items.length > 0) {
-    return pedido.items.map((item) => ({
-      raza: String(item.raza || pedido.raza || 'N/A').toLowerCase(),
-      cantidad: parseInt(item.cantidad, 10) || 0,
-      tipoDosis: item.tipoDosis || pedido.tipoDosis || 'tradicional',
-      agd: !!item.agd
-    }));
-  }
-  return [{
-    raza: String(pedido?.raza || 'N/A').toLowerCase(),
-    cantidad: parseInt(pedido?.cantidad, 10) || 0,
-    tipoDosis: pedido?.tipoDosis || 'tradicional',
-    agd: !!pedido?.agd
-  }];
-};
 
 const firmaItems = (items) =>
   itemsPedidoParaGuardar(items)
@@ -172,21 +158,6 @@ export const generarPedidosAutoRepeticion = async () => {
     const todosPedidos = await pedidoService.getPedidos(null, 'admin');
     const pedidos = Array.isArray(todosPedidos) ? todosPedidos : [];
 
-    const ultimoPorCliente = {};
-    const ultimoPorClienteDia = {};
-    const tiempo = (p) => (p ? new Date(p.createdAt || p.fechaPedido || 0).getTime() : -1);
-    pedidos.forEach((p) => {
-      if (!p?.clienteId) return;
-      if (['anulado', 'cancelado'].includes(p.estado)) return;
-      const t = tiempo(p);
-      if (Number.isNaN(t)) return;
-      if (t >= tiempo(ultimoPorCliente[p.clienteId])) ultimoPorCliente[p.clienteId] = p;
-      const dia = diaDeFechaKey(fechaPedidoKey(p.fechaLlegadaDeseada));
-      if (!dia) return;
-      const k = `${p.clienteId}|${dia}`;
-      if (t >= tiempo(ultimoPorClienteDia[k])) ultimoPorClienteDia[k] = p;
-    });
-
     const hoyKey = hoyKeyLocal();
 
     for (const u of usuarios) {
@@ -200,28 +171,15 @@ export const generarPedidosAutoRepeticion = async () => {
       if (!diasObjetivo.length) continue;
 
       const razasOk = cfg.razasPermitidas || ['yorkshire', 'duroc', 'landrace'];
-      let cfgActual = cfg;
+      const cfgActual = cfg;
 
       for (const diaLlegada of diasObjetivo) {
-        let plantillaItems = plantillaDelDia(cfgActual, diaLlegada);
-        let itemsFuente = itemsAutoActivos(plantillaItems)
+        // Solo se repite lo que el cliente dejó tildado para ese día. Un día sin pedido fijo
+        // no se arma solo copiando otro pedido: así un pedido suelto (ej. un domingo) no empieza a repetirse.
+        const plantillaItems = plantillaDelDia(cfgActual, diaLlegada);
+        if (!plantillaItems.length) continue;
+        const itemsFuente = itemsAutoActivos(plantillaItems)
           .filter((i) => razasOk.includes(i.raza));
-
-        // Día sin plantilla (nunca se cargó): se arma con el último pedido de ese día de la semana.
-        if (!plantillaItems.length) {
-          const ultimo = ultimoPorClienteDia[`${u.id}|${diaLlegada}`] || ultimoPorCliente[u.id];
-          if (!ultimo) continue;
-          plantillaItems = fusionarPlantillaItems([], getPedidoItems(ultimo), { masterOn: true });
-          itemsFuente = itemsAutoActivos(plantillaItems)
-            .filter((i) => razasOk.includes(i.raza));
-          if (!itemsFuente.length) continue;
-          cfgActual = cfgConPlantillaDia({ ...cfgActual, autoRepetir: true }, diaLlegada, plantillaItems);
-          try {
-            await userService.updateUser(u.id, { configPedido: cfgActual });
-          } catch (e) {
-            console.warn('No se pudo guardar plantilla inicial para', u.username, diaLlegada, e?.message);
-          }
-        }
 
         const itemsParaPedido = itemsPedidoParaGuardar(itemsFuente);
         if (!itemsParaPedido.length) continue;

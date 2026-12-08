@@ -29,7 +29,8 @@ const Login = ({ onLogin }) => {
           id: user.id,
           username: user.username,
           role: user.role,
-          empresa: user.empresa
+          empresa: user.empresa,
+          nombre: user.nombre || user.nombreCompleto || user.username
         },
         token
       };
