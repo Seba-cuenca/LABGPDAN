@@ -3780,10 +3780,12 @@ Email: ${remitente}`;
                 <div className="clientes-stats">
                   <h3>Estadísticas por Cliente</h3>
                   <div className="clientes-grid">
-                    {Object.entries(reportes.estadisticasCliente).map(([clienteId, stats]) => (
+                    {Object.entries(reportes.estadisticasCliente)
+                      .sort(([, a], [, b]) => (a.nombre || '').localeCompare(b.nombre || '', 'es', { sensitivity: 'base' }))
+                      .map(([clienteId, stats]) => (
                       <div key={clienteId} className="cliente-card">
                         <div className="cliente-header">
-                          <h4>{stats.nombre}</h4>
+                          <h4 title={stats.nombre}>{stats.nombre}</h4>
                         </div>
                         <div className="cliente-stats">
                           <div className="cliente-stat">
@@ -3799,16 +3801,16 @@ Email: ${remitente}`;
                             <div className="stat-label">GPDAN</div>
                           </div>
                           <div className="cliente-stat">
-                            <div className="stat-number">{stats.dosisAgd || 0}</div>
-                            <div className="stat-label">AGD</div>
+                            <div className="stat-number">{stats.pedidosCompletados}</div>
+                            <div className="stat-label">Completados</div>
                           </div>
-                          <div className="cliente-stat">
+                          <div className={`cliente-stat ${stats.pedidosPendientes > 0 ? 'cliente-stat-pendientes' : ''}`}>
                             <div className="stat-number">{stats.pedidosPendientes}</div>
                             <div className="stat-label">Pendientes</div>
                           </div>
                           <div className="cliente-stat">
-                            <div className="stat-number">{stats.pedidosCompletados}</div>
-                            <div className="stat-label">Completados</div>
+                            <div className="stat-number">{stats.dosisAgd || 0}</div>
+                            <div className="stat-label">AGD</div>
                           </div>
                         </div>
                         <div className="cliente-progress">
@@ -3821,7 +3823,7 @@ Email: ${remitente}`;
                             ></div>
                           </div>
                           <span className="progress-text">
-                            {stats.totalPedidos > 0 ? Math.round((stats.pedidosCompletados / stats.totalPedidos) * 100) : 0}% completado
+                            {stats.totalPedidos > 0 ? Math.round((stats.pedidosCompletados / stats.totalPedidos) * 100) : 0}% eficiencia
                           </span>
                         </div>
                       </div>
