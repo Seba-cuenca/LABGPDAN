@@ -8026,3 +8026,15 @@ Estilos para Modal de Edición de Cliente */
     flex-direction: column;
   }
 }
+
+/* Análisis Avanzado: columna de nombres con ancho fijo, así todas las barras arrancan a la misma altura */
+@media (min-width: 769px) {
+  .grafico-barras .barra-item .barra-label {
+    flex: 0 0 220px;
+    width: 220px;
+    min-width: 0;
+    text-align: right;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+  }
+}
